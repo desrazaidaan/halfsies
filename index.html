@@ -525,6 +525,117 @@ async function backToStep2(){
   feed.style.overflow='';strip.style.cssText='';slot.style.cssText='';
   detaching=false;
 }
+
+// ================= LIVE MODE: both cameras on at the same time =================
+// video goes browser to browser (WebRTC); PeerJS's free public server only introduces the two
+let peer=null,conn=null,call=null,remote=null,liveStrip=null,liveRunning=false;
+const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
+function loadPeer(){return window.Peer?Promise.resolve():new Promise((ok,bad)=>{const sc=document.createElement('script');sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';sc.onload=ok;sc.onerror=()=>bad(new Error('peerjs'));document.head.append(sc)})}
+function halves(i){const [L,R]=liveStrip.children[i].children;return S.role==='A'?[L,R]:[R,L]} // [mine, theirs]
+function remoteVideo(){const v=document.createElement('video');v.autoplay=v.muted=v.playsInline=true;v.setAttribute('playsinline','');v.srcObject=remote;v.style.filter=cssFilter(S.f);v.play().catch(()=>{});return v}
+function paintLive(i){
+  const [mine,theirs]=halves(i);
+  mine.innerHTML='';mine.append(liveVideo());
+  theirs.innerHTML='';if(remote)theirs.append(remoteVideo());
+  liveStrip.children[i].classList.add('active');
+}
+function liveStage(){S.me=[];S.them=[];liveStrip=stage();paintLive(0)}
+async function liveSetup(){
+  if(!await camOrAlert())return false;
+  try{await loadPeer()}catch(e){alert('Live mode could not load. Check your internet and try again.');stopCam();return false}
+  return true;
+}
+function liveError(e){
+  if(!peer)return;
+  alert(e&&e.type==='peer-unavailable'?'This live link is no longer active. Ask your person for a new one.':'Live connection failed. Try again.');
+  endLive();
+}
+function lost(){if(!peer||S.me.length===S.n)return;alert('Your person left the live booth.');endLive()}
+function closePeer(notify){
+  try{if(notify&&conn&&conn.open)conn.send({t:'bye'})}catch(e){}
+  const p=peer;peer=null;conn=null;call=null;remote=null;try{p&&p.destroy()}catch(e){}
+}
+function endLive(){closePeer(true);stopCam();liveRunning=false;if(location.hash)location.hash='';else step1()}
+
+// person A: opens a room and shares the link
+async function startLive(){
+  if(!await liveSetup())return;
+  S.role='A';
+  panel('Live','Waiting for your person','Send this link. When they open it, their camera joins your strip right away.');
+  liveStage();
+  const id='halfsies-'+Math.random().toString(36).slice(2,10);
+  peer=new Peer(id,{config:ICE});
+  peer.on('error',liveError);
+  peer.on('open',()=>{
+    const link=location.href.split('#')[0]+`#live=${id}.${S.n}.${S.t}`;
+    $('url').textContent=link;
+    const bs=buttons([['Copy link',()=>copy(link,bs[0])],['Cancel',endLive,'link']]);
+  });
+  peer.on('connection',c=>{if(conn){c.close();return}conn=c;c.on('data',onLiveData);c.on('close',lost);c.on('open',joined)});
+  peer.on('call',c=>{if(call){c.close();return}call=c;c.answer(stream);c.on('stream',st=>{remote=st;paintLive(0)});c.on('close',lost)});
+}
+// person B: opened the live link
+function joinLive(id,n,t){
+  S.role='B';S.n=n===3?3:4;S.t=TEMPLATES[t]?t:'classic';S.f='normal';S.me=[];S.them=[];
+  panel('Live','Join the live booth','Your person is waiting. Turn on your camera to join their strip.');
+  stage();
+  buttons([['Join',async()=>{
+    if(!await liveSetup())return;
+    panel('Live','Connecting…','Hang on, linking your camera with theirs.');
+    liveStage();
+    peer=new Peer({config:ICE});
+    peer.on('error',liveError);
+    peer.on('open',()=>{
+      conn=peer.connect(id,{reliable:true});
+      conn.on('data',onLiveData);conn.on('close',lost);
+      conn.on('open',()=>{call=peer.call(id,stream);call.on('stream',st=>{remote=st;paintLive(0)});call.on('close',lost);joined()});
+    });
+  }]]);
+}
+function joined(){
+  panel('Live','You are both here',S.role==='A'?'Get ready. The Start button shows up in a moment.':'Get ready. Your person starts the booth.');
+  buttons([['Leave',endLive,'link']]);
+  if(S.role==='A')setTimeout(()=>{
+    if(!conn||!conn.open||liveRunning)return;
+    buttons([['Start',()=>{conn.send({t:'start'});runLive()}],['Leave',endLive,'link']]);
+  },5000);
+}
+function onLiveData(d){
+  if(!d)return;
+  if(d.t==='start')runLive();
+  else if(d.t==='shot'&&typeof d.img==='string'&&d.img.startsWith('data:image/'))S.them[d.i]=d.img;
+  else if(d.t==='bye')lost();
+}
+function waitShot(i,ms){return new Promise(r=>{const t0=Date.now();(function chk(){if(S.them[i])return r(true);if(Date.now()-t0>ms)return r(false);setTimeout(chk,100)})()})}
+// both browsers run the same schedule: 5s countdown, both snap, swap photos, next frame
+async function runLive(){
+  if(liveRunning)return;liveRunning=true;
+  panel('Live','Smile!','5 seconds for each photo. Both cameras snap at the same time.');
+  for(let i=0;i<S.n;i++){
+    if(!liveRunning)return;
+    if(i>0){focus(liveStrip,i);await sleep(900);paintLive(i)}
+    const f=liveStrip.children[i],c=document.createElement('div');c.className='count';f.append(c);
+    for(let n=5;n>0;n--){c.textContent=n;await sleep(1000)}
+    c.remove();
+    const shot=grab();flash();S.me[i]=shot;
+    try{conn.send({t:'shot',i,img:shot})}catch(e){}
+    const [mine,theirs]=halves(i);
+    mine.innerHTML='';mine.append(img(shot));
+    const got=await waitShot(i,8000);
+    theirs.innerHTML='';if(got)theirs.append(img(S.them[i]));
+    f.classList.remove('active');
+    await sleep(600);
+  }
+  liveRunning=false;finishLive();
+}
+function finishLive(){
+  stopCam();setTimeout(()=>closePeer(false),3000);
+  panel('Done','Two halves, one strip','Pick a filter, then download your strip.');
+  options(FILTERS,S.f,k=>{S.f=k;fitView(false)});
+  buttons([['Download',download],['New live',()=>{if(location.hash)location.hash='';else step1()},'link']]);
+  fitView(true);
+}
+
 // ================= person A: steps 1 to 5 =================
 function step1(){
   S.role='A';S.me=[];S.them=null;
@@ -535,7 +646,7 @@ function step1(){
 function step2(){
   panel('Step 2 of 5','Pick a layout','Choose how your strip looks.');
   options(TEMPLATES,S.t,k=>{S.t=k;fitView(false)});
-  buttons([['Next',detachThenStep3],['Back',step1,'link']]);fitView(false);
+  buttons([['Next',detachThenStep3],['Go live',startLive,'link'],['Back',step1,'link']]);fitView(false);
 }
 function step3(){
   S.me=[];
@@ -575,7 +686,8 @@ function finishB(){
 
 const m=location.hash.match(/^#a=(.+)$/);
 let data=null;if(m){try{data=dec(m[1])}catch(e){}}
-data?startB(data):step1();
+const lm=location.hash.match(/^#live=([\w-]+)\.(\d)\.(\w+)$/);
+if(lm)joinLive(lm[1],+lm[2],lm[3]);else data?startB(data):step1();
 addEventListener('hashchange',()=>location.reload()); // pasting a share link into the same tab
 </script>
 </body>
