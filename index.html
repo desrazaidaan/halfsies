@@ -409,7 +409,7 @@ async function startCam(){
   catch(e){stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
   $('cam').srcObject=stream;await $('cam').play();
 }
-function stopCam(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+function stopCam(){try{sendSt&&sendSt.getTracks().forEach(t=>t.stop())}catch(e){}sendSt=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
 function grab(){ // raw color, mirrored like a selfie; the filter is applied on display/download
   const v=$('cam'),c=document.createElement('canvas');c.width=HW;c.height=HH;
   const x=c.getContext('2d'),vw=v.videoWidth,vh=v.videoHeight,r=HW/HH;
@@ -806,6 +806,18 @@ function netPong(ts){
   netLast=performance.now();const ms=Math.round(netLast-ts);
   netSet(ms<120?'good':ms<300?'ok':'bad',ms+' ms');
 }
+// the video sent to your person is a lighter copy (about 640x360, 24fps, ~700 kbps) so it stays smooth;
+// photos are still grabbed from your own full camera
+var sendSt=null;
+function sendStream(){
+  try{const t=stream.getVideoTracks()[0].clone();t.contentHint='motion';
+    t.applyConstraints({width:{ideal:640},height:{ideal:360},frameRate:{ideal:24,max:24}}).catch(()=>{});
+    sendSt=new MediaStream([t]);return sendSt}catch(e){return stream}
+}
+function tuneSend(c){try{c.peerConnection.getSenders().forEach(sd=>{if(!sd.track||sd.track.kind!=='video')return;
+  const p=sd.getParameters();if(!p.encodings||!p.encodings.length)p.encodings=[{}];
+  p.encodings[0].maxBitrate=700000;p.encodings[0].maxFramerate=24;p.degradationPreference='maintain-framerate';
+  sd.setParameters(p).catch(()=>{})})}catch(e){}}
 function liveStage(){
   netShow();
   // same glide as Take turns: the strip leaves the printer and slides into the shooting spot
@@ -844,7 +856,7 @@ async function startLive(){
     const bs=buttons([['Copy link',()=>copy(link,bs[0])],['Cancel',endLive,'ghost']]);
   });
   peer.on('connection',c=>{if(conn){c.close();return}conn=c;c.on('data',onLiveData);c.on('close',lost);c.on('open',joined)});
-  peer.on('call',c=>{if(call){c.close();return}call=c;c.answer(stream);c.on('stream',st=>{remote=st;paintLive(0)});c.on('close',lost)});
+  peer.on('call',c=>{if(call){c.close();return}call=c;c.answer(sendStream());c.on('stream',st=>{remote=st;tuneSend(c);paintLive(0)});c.on('close',lost)});
 }
 // person B: opened the live link
 function joinLive(id,n,t,l){
@@ -860,7 +872,7 @@ function joinLive(id,n,t,l){
     peer.on('open',()=>{
       conn=peer.connect(id,{reliable:true});
       conn.on('data',onLiveData);conn.on('close',lost);
-      conn.on('open',()=>{call=peer.call(id,stream);call.on('stream',st=>{remote=st;paintLive(0)});call.on('close',lost);joined()});
+      conn.on('open',()=>{call=peer.call(id,sendStream());call.on('stream',st=>{remote=st;tuneSend(call);paintLive(0)});call.on('close',lost);joined()});
     });
   }]]);
 }
@@ -876,7 +888,7 @@ function onLiveData(d){
   if(!d)return;
   if(d.t==='ping'){try{conn.send({t:'pong',ts:d.ts})}catch(e){}return}
   if(d.t==='pong'){if(typeof d.ts==='number')netPong(d.ts);return}
-  if(d.t==='filter'){if(FILTERS[d.f]&&!liveRunning&&!$('net').classList.contains('on')){S.f=d.f;liveFilters();fitView(false)}return}
+  if(d.t==='filter'){if(FILTERS[d.f]){S.f=d.f;if(liveCapOpen){liveFilters();fitView(false)}}return} // kept even if this side is still finishing its last photo
   if(d.t==='next'){liveNext[d.i]=!!d.ok;liveCb&&liveCb(d);return}
   if(d.t==='retakeReq'){liveReq[d.i]=true;liveCb&&liveCb(d);return}
   if(d.t==='again'){liveAgain();return}
