@@ -12,3 +12,6 @@ A long distance photobooth for two. One person takes their half of the strip, se
 5. Send the link. Your person shoots the right side and downloads the finished strip.
 
 Single `index.html`, no backend: the photos travel inside the share link.
+
+## License
+MIT
