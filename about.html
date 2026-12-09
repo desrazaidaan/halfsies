@@ -41,16 +41,17 @@ a{color:var(--ink)}
   <div class="head">
   <div class="step">About</div>
   <h1>One strip, two places</h1>
-  <span class="ver">Version 1.1.4 · 9 Dec 2026</span>
+  <span class="ver">Version 1.1.5 · 9 Dec 2026</span>
   </div>
   <div class="cols">
   <div class="col">
-  <h2>What's new in 1.1.4</h2>
+  <h2>What's new in 1.1.5</h2>
   <ul>
-    <li>Take turns: a Home button for the person who opens the link</li>
-    <li>Done screen: Home, Download and Retake on one row</li>
-    <li>A note that halfsies has no backend, no database and never uses your microphone</li>
+    <li>Go live now works across home networks that block a direct link</li>
+    <li>If it still cannot connect, you get a clear message instead of waiting forever</li>
+    <li>Wide layouts show the whole strip before the camera starts</li>
   </ul>
+  <p class="old">1.1.4 · 9 Dec 2026 · Home button for the link person, no backend note</p>
   <p class="old">1.1.3 · 9 Dec 2026 · your person's ping next to yours</p>
   <p class="old">1.1.2 · 9 Dec 2026 · smoother live video, shared filter fix</p>
   <p class="old">1.1.1 · 9 Dec 2026 · live retakes, shared filter and caption, reactions, phone fixes</p>
@@ -64,7 +65,7 @@ a{color:var(--ink)}
   <p>There are no accounts and no server that keeps your photos. In Take turns, the photos travel inside the link itself. In Go live, the video goes straight from one browser to the other.</p>
 
   <h2>No backend</h2>
-  <p>halfsies is just a static page: no backend and no database. Everything runs in your browser, and it only uses your camera, never your microphone. Go live only uses a free public PeerJS server and a Google STUN server to help the two browsers find each other. They never see your photos.</p>
+  <p>halfsies is just a static page: no backend and no database. Everything runs in your browser, and it only uses your camera, never your microphone. Go live uses a free public PeerJS server and STUN servers to help the two browsers find each other. When two home networks block a direct link, a Metered TURN server passes the encrypted video between them. None of them store your photos.</p>
   </div>
   <div class="col">
 
