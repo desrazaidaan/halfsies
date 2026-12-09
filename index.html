@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>halfsies: long distance photobooth</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f4efe4;--ink:#1c1812;--muted:#7a6e57}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font-family:Archivo,system-ui,sans-serif;position:fixed;inset:0;touch-action:manipulation}
+:root{--side:clamp(40px,7vw,110px)}
+.wrap{max-width:1320px;margin:0 auto;padding:48px var(--side);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center;height:100vh;height:100dvh}
+:root{--stw:min(380px,30vw)}
+#center{height:calc(100% + 96px);margin:-48px 0;display:flex;align-items:center;justify-content:center;min-height:0;width:calc(var(--stw) + 90px)}
+/* left text block keeps a fixed top; buttons just appear below it */
+#left{align-self:center;height:min(500px,100%);display:flex;flex-direction:column;justify-content:flex-start}
+.logo{display:flex;align-items:center;gap:10px}
+.brand{font-size:40px;line-height:1;font-weight:400;letter-spacing:-1px}
+.step{font-size:11px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-top:10px}
+.star{font-size:40px;line-height:1}
+h1{font-weight:900;font-size:44px;line-height:.95;text-transform:uppercase;letter-spacing:-1px;margin:6px 0 16px}
+p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:20px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;max-width:340px;margin-bottom:22px}
+.opts:empty{display:none}
+.opt{border:1.5px solid var(--ink);background:transparent;color:var(--ink);border-radius:999px;padding:9px 16px;font:600 12px Archivo;cursor:pointer}
+.opt.on{background:var(--ink);color:#fff}
+.btn{background:var(--ink);color:#fff;border:0;border-radius:999px;padding:13px 24px;font:600 12px Archivo;letter-spacing:1px;text-transform:uppercase;cursor:pointer}
+.link{background:none;border:0;font:600 12px Archivo;letter-spacing:1px;text-transform:uppercase;text-decoration:underline;cursor:pointer;margin-left:14px;color:var(--ink)}
+.autonext{font-size:12px;color:var(--muted);margin-left:14px}
+.url{font-size:11px;color:var(--muted);word-break:break-all;margin-top:16px;max-width:300px;max-height:44px;overflow:hidden}
+
+/* strip + templates */
+.strip{position:relative;background:#fff;padding:12px 12px 0;display:flex;flex-direction:column;gap:10px;width:300px}
+.foot{height:34px;flex:none;display:flex;align-items:center;justify-content:center;font:600 9px Archivo;letter-spacing:1.5px;color:#1c1812;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.strip.noir,.strip.film{background:#111}.strip.noir .foot,.strip.film .foot{color:#eee}
+.strip.film{padding-left:26px;padding-right:26px}
+.strip.film:before,.strip.film:after{content:"";position:absolute;top:0;bottom:0;width:8px;background:repeating-linear-gradient(to bottom,transparent 0 7px,#efe9dc 7px 15px)}
+.strip.film:before{left:9px}.strip.film:after{right:9px}
+.strip.cream{background:#ead9b3}.strip.cream .foot{color:#4a3a20}
+.strip.pink{background:#f6d4dc}.strip.pink .foot{color:#8a2f48}
+.strip.bare{padding-bottom:12px}
+.frame{position:relative;aspect-ratio:3/2;background:#2a2a2a;display:flex;overflow:hidden;flex:none}
+.half{width:50%;height:100%;position:relative;overflow:hidden;background:#262626}
+.half+.half{background:#1e1e1e}
+.half img,.half video{width:100%;height:100%;object-fit:cover;display:block}
+.half video{transform:scaleX(-1)}
+.frame.active{outline:3px solid var(--ink);outline-offset:3px}
+.count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:900 72px Archivo;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.5);pointer-events:none}
+.flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .4s}
+
+/* sliding stage while shooting */
+.stage{position:relative;width:100%;height:100%;overflow:hidden}
+.stage .strip{width:var(--stw);padding:calc(var(--stw)*.04) calc(var(--stw)*.04) 0;gap:calc(var(--stw)*.0333)}
+.stage .strip.bare{padding-bottom:calc(var(--stw)*.04)}
+.stage .foot{font-size:max(7px,calc(var(--stw)*.03));letter-spacing:.12em;height:calc(var(--stw)*.11)}
+.stage .strip.film{padding-left:calc(var(--stw)*.0867);padding-right:calc(var(--stw)*.0867)}
+.stage .strip{position:absolute;left:50%;top:0;transform:translateX(-50%);transition:transform .9s cubic-bezier(.65,0,.35,1)}
+
+/* fitted view + printer */
+.printer{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;--sw:min(300px,calc((100vh - 170px)/var(--k)));--sw:min(300px,calc((100dvh - 170px)/var(--k)))}
+.printer .strip{width:var(--sw);padding:calc(var(--sw)*.04) calc(var(--sw)*.04) 0;gap:calc(var(--sw)*.0333)} /* same proportions as the 300px strip in step 3 */
+.printer .strip.bare{padding-bottom:calc(var(--sw)*.04)}
+.printer .strip.film{padding-left:calc(var(--sw)*.0867);padding-right:calc(var(--sw)*.0867)}
+.printer .strip.film:before{left:calc(var(--sw)*.03)}.printer .strip.film:after{right:calc(var(--sw)*.03)}
+.printer .strip.film:before,.printer .strip.film:after{width:calc(var(--sw)*.0267)}
+.printer .foot{font-size:max(6px,calc(var(--sw)*.03));letter-spacing:.12em;height:calc(var(--sw)*.11)}
+.slot{width:calc(var(--sw) + 50px);height:44px;background:linear-gradient(#fbfbfb,#d9d9d9);border-radius:10px 10px 4px 4px;position:relative;z-index:2;box-shadow:0 6px 14px rgba(0,0,0,.15)}
+.slot:after{content:"";position:absolute;left:12px;right:12px;bottom:7px;height:7px;background:#1c1c1c;border-radius:4px}
+.feed{overflow:hidden;margin-top:-11px;padding:0 30px 40px;position:relative;z-index:3} /* strip sits in front of the machine's lower lip, so it starts right at the black slit */
+.feed.anim .strip{transform:translateY(-105%);animation:print 3.2s steps(28) forwards}
+@keyframes print{to{transform:translateY(0)}}
+
+/* vintage cream: old paper with dust and scratches */
+.strip.cream:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;mix-blend-mode:multiply;opacity:.9;
+  background:
+   radial-gradient(circle at 12% 18%,rgba(70,50,20,.55) 0 1px,transparent 1.6px),
+   radial-gradient(circle at 78% 9%,rgba(70,50,20,.5) 0 1.2px,transparent 2px),
+   radial-gradient(circle at 33% 47%,rgba(60,40,15,.45) 0 .8px,transparent 1.4px),
+   radial-gradient(circle at 88% 63%,rgba(60,40,15,.5) 0 1.5px,transparent 2.2px),
+   radial-gradient(circle at 21% 82%,rgba(60,40,15,.4) 0 1px,transparent 1.8px),
+   radial-gradient(circle at 64% 91%,rgba(60,40,15,.45) 0 .9px,transparent 1.5px),
+   radial-gradient(circle at 52% 28%,rgba(255,250,235,.7) 0 1px,transparent 1.6px),
+   radial-gradient(circle at 9% 58%,rgba(255,250,235,.7) 0 .8px,transparent 1.4px),
+   linear-gradient(97deg,transparent 0 41%,rgba(80,60,30,.18) 41.2%,transparent 41.5%),
+   linear-gradient(84deg,transparent 0 72%,rgba(255,250,235,.35) 72.1%,transparent 72.35%),
+   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,160px 160px}
+.strip.cream .frame,.strip.pink .frame,.strip.cream .foot,.strip.pink .foot{position:relative;z-index:1}
+/* blush: shimmer */
+.strip.pink{overflow:hidden}
+.strip.pink:after{content:"";position:absolute;inset:-20%;pointer-events:none;z-index:0;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.55) 47%,rgba(255,230,240,.25) 52%,transparent 62%);
+  background-size:250% 250%;animation:shimmer 3.2s ease-in-out infinite;mix-blend-mode:screen}
+.strip.pink:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.8;
+  background:radial-gradient(circle,rgba(255,255,255,.95) 0 .8px,transparent 1.4px) 0 0/23px 29px,radial-gradient(circle,rgba(255,255,255,.8) 0 .6px,transparent 1.2px) 11px 15px/31px 37px;
+  animation:twinkle 2.4s ease-in-out infinite alternate}
+@keyframes shimmer{0%{background-position:120% 120%}100%{background-position:-20% -20%}}
+@keyframes twinkle{from{opacity:.25}to{opacity:.9}}
+/* 4 -> 3: scissors cut */
+.cutline{position:absolute;left:-6px;right:-6px;height:0;border-top:2px dashed rgba(0,0,0,.55);z-index:5;pointer-events:none}
+.cutline{overflow:visible}
+.scissors{position:absolute;left:-50px;z-index:6;line-height:0;pointer-events:none}
+.scissors .bl{transform-box:view-box;transform-origin:45px 40px;animation:.36s ease-in-out infinite alternate}
+.scissors .a{animation-name:snipA}.scissors .b{animation-name:snipB}
+@keyframes snipA{from{transform:rotate(-16deg)}to{transform:rotate(0)}}
+@keyframes snipB{from{transform:rotate(16deg)}to{transform:rotate(0)}}
+.fall{transition:transform .8s cubic-bezier(.5,0,.9,.6),opacity .8s;transform:translate(30px,220px) rotate(14deg)!important;opacity:0}
+
+.caption{font-weight:900;font-size:30px;line-height:1;text-transform:uppercase;letter-spacing:-.5px;max-width:280px}
+.caption{outline:none;border-bottom:2px dashed transparent}
+.caption[contenteditable=true]:focus{border-color:var(--ink)}
+#left,#right{position:relative;z-index:5}
+#right{justify-self:end;width:100%;max-width:300px}
+#left{min-width:0}
+.hint{font-size:11px;color:var(--muted);margin-top:10px}
+.pal{display:flex;gap:10px;margin-top:12px;opacity:0;transform:translateY(-4px);pointer-events:none;transition:opacity .2s,transform .2s}
+.pal.on{opacity:1;transform:none;pointer-events:auto}
+.pal button{width:26px;height:26px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1.5px rgba(0,0,0,.25);cursor:pointer;transition:transform .15s}
+.pal button:hover{transform:scale(1.12)}
+.tools{display:flex;align-items:center;margin-top:12px}
+.tools .pal{margin-top:0}
+.hist{margin-left:auto;gap:2px}
+.hist button{width:auto;height:auto;border:0;box-shadow:none;background:none;font:600 22px Archivo;color:var(--ink);padding:0 8px;line-height:1}
+
+@media(max-width:860px){
+  .wrap{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;text-align:center;padding:16px 24px;gap:10px}#right{justify-self:center}
+  #center{width:100%;height:100%;margin:0}.stage{width:100%}:root{--stw:min(300px,78vw)}#left{height:auto}
+  h1{font-size:26px;margin:4px 0 6px}.logo{justify-content:center}.star,.brand{font-size:24px}
+  p.lead{font-size:12px;margin:0 auto 10px}.opts{justify-content:center;margin:0 auto 10px}.opt{padding:7px 12px}
+  .hint,.url{display:none}.pal{justify-content:center}.tools{justify-content:center;gap:14px}.hist{margin-left:0}.caption{font-size:16px;text-align:center}
+  .printer{--sw:min(240px,calc((100dvh - 330px)/var(--k)))}
+  .feed{padding-bottom:10px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="left">
+    <div class="logo"><span class="star">★</span><span class="brand">halfsies</span></div>
+    <div class="step" id="step"></div>
+    <h1 id="title"></h1>
+    <p class="lead" id="lead"></p>
+    <div class="opts" id="opts"></div>
+    <div id="actions"></div>
+    <div class="url" id="url"></div>
+  </div>
+  <div id="center"></div>
+  <div id="right">
+    <div class="caption" id="caption" contenteditable="true" spellcheck="false">Last christmas I gave u my heart</div>
+    <div class="hint" id="hint">tap the text to edit it</div>
+    <div class="tools"><div class="pal" id="pal"><button data-c="black" style="background:#1c1812" aria-label="Black"></button><button data-c="red" style="background:#7a1f1f" aria-label="Dark red"></button><button data-c="green" style="background:#1f4d2b" aria-label="Dark green"></button><button data-c="blue" style="background:#1f2f6b" aria-label="Dark blue"></button></div>
+    <div class="pal hist" id="hist"><button data-h="undo" aria-label="Undo">&lt;</button><button data-h="redo" aria-label="Redo">&gt;</button></div></div>
+  </div>
+</div>
+<div class="flash" id="flash"></div>
+<video id="cam" autoplay playsinline muted style="position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0"></video>
+
+<script>
+const HW=210, HH=280; // each half, 3:4 portrait
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+const TEMPLATES={
+  classic:{name:'Classic white',bg:'#ffffff',ink:'#1c1812'},
+  noir:{name:'Noir',bg:'#111111',ink:'#eeeeee'},
+  film:{name:'Film',bg:'#111111',ink:'#eeeeee',holes:true},
+  cream:{name:'Vintage cream',bg:'#ead9b3',ink:'#4a3a20'},
+  pink:{name:'Blush',bg:'#f6d4dc',ink:'#8a2f48'},
+};
+const FILTERS={
+  normal:{name:'Normal',ops:[]},
+  bw:{name:'Black & white',ops:[['grayscale',1],['contrast',1.15]]},
+  noir:{name:'Noir',ops:[['grayscale',1],['contrast',1.6],['brightness',.95]]},
+  sepia:{name:'Sepia',ops:[['sepia',.85],['contrast',1.05]]},
+  vintage:{name:'Vintage',ops:[['sepia',.4],['saturate',.8],['contrast',.9],['brightness',1.08]]},
+  warm:{name:'Warm',ops:[['sepia',.25],['saturate',1.25],['brightness',1.02]]},
+  cool:{name:'Cool',ops:[['hue-rotate',-12],['saturate',.9],['brightness',1.03]]},
+  faded:{name:'Faded',ops:[['saturate',.6],['contrast',.8],['brightness',1.1]]},
+};
+const cssFilter=k=>FILTERS[k].ops.map(([n,v])=>n==='hue-rotate'?`hue-rotate(${v}deg)`:`${n}(${v})`).join(' ')||'none';
+
+// ---- state ----  A takes the left half, B (opened the link) the right half
+const S={n:4,t:'classic',f:'normal',me:[],them:null,role:'A'};
+let stream=null;
+
+// ---- share encoding (everything lives in the link, no server) ----
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
+
+// ---- left panel helpers ----
+function panel(step,title,lead){$('step').textContent=step;$('title').textContent=title;$('lead').textContent=lead;$('opts').innerHTML='';$('actions').innerHTML='';$('url').textContent=''}
+function options(map,cur,onPick){
+  const box=$('opts');box.innerHTML='';
+  for(const k in map){const b=document.createElement('button');b.className='opt'+(k===cur?' on':'');b.textContent=map[k].name||map[k];
+    b.onclick=()=>{[...box.children].forEach(x=>x.classList.remove('on'));b.classList.add('on');onPick(k)};box.append(b)}
+}
+function buttons(list){
+  const a=$('actions');a.innerHTML='';
+  list.forEach(([label,fn,cls])=>{const b=document.createElement('button');b.className=cls||'btn';b.textContent=label;b.onclick=fn;a.append(b)});
+  return a.children;
+}
+const waitClick=list=>new Promise(r=>buttons(list.map(([l,v,c])=>[l,()=>r(v),c])));
+
+// ---- strip rendering ----
+const leftPics=()=>S.role==='A'?S.me:S.them;
+const rightPics=()=>S.role==='A'?(S.them||[]):S.me;
+function today(){const d=new Date();return [d.getDate(),d.getMonth()+1,d.getFullYear()].map(v=>String(v).padStart(2,'0')).join('.')}
+function buildStrip(){
+  const final=S.me.length===S.n&&S.me.every(Boolean); // footer only once all photos are taken
+  const s=document.createElement('div');s.className='strip '+S.t;
+  for(let i=0;i<S.n;i++){
+    const f=document.createElement('div');f.className='frame';
+    for(const src of [leftPics()[i],rightPics()[i]]){const h=document.createElement('div');h.className='half';if(src)h.append(img(src));f.append(h)}
+    s.append(f);
+  }
+  if(final){const ft=document.createElement('div');ft.className='foot';ft.textContent='halfsies · '+today();s.append(ft)}
+  else s.classList.add('bare');
+  return s;
+}
+function img(src){const im=new Image();im.src=src;im.style.filter=cssFilter(S.f);return im}
+function liveVideo(){const v=document.createElement('video');v.autoplay=v.muted=v.playsInline=true;v.setAttribute('playsinline','');v.srcObject=stream;v.style.filter=cssFilter(S.f);v.play().catch(()=>{});return v}
+function show(node){$('center').innerHTML='';$('center').append(node)}
+// whole strip scaled to fit the screen; animate = slides out of the printer
+function fitView(animate,bare){
+  const p=document.createElement('div');p.className='printer';
+  const slot=document.createElement('div');slot.className='slot';
+  const feed=document.createElement('div');feed.className='feed'+(animate?' anim':'');feed.append(buildStrip());
+  if(bare)slot.style.visibility='hidden';
+  p.append(slot,feed);show(p);sizePrinter();
+}
+// size the strip from the real free height, so it never overlaps the text on any screen
+function sizePrinter(){
+  const p=document.querySelector('.printer');if(!p)return;
+  // one fixed size for both 3 and 4 photos (sized so 4 fits), and the printer never moves
+  const k=2.75, h=$('center').clientHeight, small=innerWidth<=860;
+  const w=Math.max(70,Math.min(small?240:300,(h-(small?110:150))/k));
+  p.style.setProperty('--sw',w+'px');
+  p.style.height=Math.min(h,w*k+90)+'px';
+}
+addEventListener('resize',sizePrinter);
+function stage(){
+  const st=document.createElement('div');st.className='stage';const strip=buildStrip();st.append(strip);show(st);focus(strip,0,true);return strip;
+}
+function focus(strip,i,instant){
+  const st=strip.parentElement,f=strip.children[i];
+  const y=Math.round(st.clientHeight/2-(f.offsetTop+f.offsetHeight/2));
+  if(instant){strip.style.transition='none';strip.style.transform=`translate(-50%,${y}px)`;strip.offsetHeight;strip.style.transition=''}
+  else strip.style.transform=`translate(-50%,${y}px)`;
+}
+
+// ---- camera ----
+async function startCam(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error('nocam');
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false})}
+  catch(e){stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
+  $('cam').srcObject=stream;await $('cam').play();
+}
+function stopCam(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+function grab(){ // raw color, mirrored like a selfie; the filter is applied on display/download
+  const v=$('cam'),c=document.createElement('canvas');c.width=HW;c.height=HH;
+  const x=c.getContext('2d'),vw=v.videoWidth,vh=v.videoHeight,r=HW/HH;
+  let sw=vh*r,sh=vh;if(sw>vw){sw=vw;sh=vw/r}
+  x.translate(HW,0);x.scale(-1,1);x.drawImage(v,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,HW,HH);
+  return c.toDataURL('image/jpeg',0.62);
+}
+function flash(){$('flash').style.transition='none';$('flash').style.opacity=1;requestAnimationFrame(()=>{$('flash').style.transition='opacity .4s';$('flash').style.opacity=0})}
+
+// after each shot: moves on by itself after 3s, unless Retake is pressed
+function autoNext(last){
+  return new Promise(res=>{
+    let left=3,done=false;
+    const end=v=>{if(done)return;done=true;clearInterval(t);res(v)};
+    buttons([['Retake',()=>end(false)]]);
+    const lb=document.createElement('span');lb.className='autonext';$('actions').append(lb);
+    const label=()=>lb.textContent=(last?'Finishing in ':'Next photo in ')+left;
+    label();
+    const t=setInterval(()=>{left--;if(left<=0)end(true);else label()},1000);
+  });
+}
+async function shoot(){
+  S.me=[];
+  const strip=stage(),col=S.role==='A'?0:1;
+  for(let i=0;i<S.n;i++){
+    const f=strip.children[i],h=f.children[col];
+    while(true){
+      f.classList.add('active');h.innerHTML='';h.append(liveVideo());buttons([]);
+      const c=document.createElement('div');c.className='count';f.append(c);
+      await sleep(600);
+      for(let n=3;n>0;n--){c.textContent=n;await sleep(800)}
+      c.remove();
+      const shot=grab();flash();
+      h.innerHTML='';h.append(img(shot));f.classList.remove('active');
+      const ok=await autoNext(i===S.n-1);
+      if(ok){S.me[i]=shot;break}
+    }
+    if(i<S.n-1){focus(strip,i+1);await sleep(900)}
+  }
+  stopCam();
+  // last photo done: the footer with name + date slides in under it
+  const ft=document.createElement('div');ft.className='foot';ft.textContent='halfsies · '+today();
+  const fh=Math.round(stageW()*.11);ft.style.cssText='height:0;opacity:0;transition:height .7s cubic-bezier(.65,0,.35,1),opacity .7s';
+  strip.style.transition='transform .7s cubic-bezier(.65,0,.35,1),padding .7s cubic-bezier(.65,0,.35,1)';
+  strip.classList.remove('bare');strip.append(ft);strip.offsetHeight;
+  ft.style.height=fh+'px';ft.style.opacity='1';
+  const st=strip.parentElement,f=strip.children[S.n-1];
+  strip.style.transform=`translate(-50%,${Math.round(st.clientHeight/2-(f.offsetTop+(f.offsetHeight+fh)/2))}px)`;
+  await sleep(1400);
+}
+async function camOrAlert(){
+  try{await startCam();return true}
+  catch(e){alert('Kamera nggak bisa dibuka. Izinkan akses kamera di browser, dan pastikan web dibuka lewat https.');return false}
+}
+
+// ---- filters for the downloaded PNG (same math as CSS filters, works on every browser) ----
+function matrixOp(name,a){
+  if(name==='grayscale'){const b=1-a;return[.2126+.7874*b,.7152-.7152*b,.0722-.0722*b,.2126-.2126*b,.7152+.2848*b,.0722-.0722*b,.2126-.2126*b,.7152-.7152*b,.0722+.9278*b]}
+  if(name==='sepia'){const b=1-a;return[.393+.607*b,.769-.769*b,.189-.189*b,.349-.349*b,.686+.314*b,.168-.168*b,.272-.272*b,.534-.534*b,.131+.869*b]}
+  if(name==='saturate'){const s=a;return[.213+.787*s,.715-.715*s,.072-.072*s,.213-.213*s,.715+.285*s,.072-.072*s,.213-.213*s,.715-.715*s,.072+.928*s]}
+  if(name==='hue-rotate'){const r=a*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return[.213+c*.787-s*.213,.715-c*.715-s*.715,.072-c*.072+s*.928,.213-c*.213+s*.143,.715+c*.285+s*.14,.072-c*.072-s*.283,.213-c*.213-s*.787,.715-c*.715+s*.715,.072+c*.928+s*.072]}
+}
+function applyFilter(x,w,h,key){
+  const ops=FILTERS[key].ops;if(!ops.length)return;
+  const d=x.getImageData(0,0,w,h),p=d.data,cl=v=>v<0?0:v>1?1:v;
+  const mats=ops.map(([n,a])=>matrixOp(n,a));
+  for(let k=0;k<p.length;k+=4){
+    let r=p[k]/255,g=p[k+1]/255,b=p[k+2]/255;
+    ops.forEach(([n,a],j)=>{
+      if(n==='contrast'){r=cl((r-.5)*a+.5);g=cl((g-.5)*a+.5);b=cl((b-.5)*a+.5)}
+      else if(n==='brightness'){r=cl(r*a);g=cl(g*a);b=cl(b*a)}
+      else{const m=mats[j];const R=m[0]*r+m[1]*g+m[2]*b,G=m[3]*r+m[4]*g+m[5]*b,B=m[6]*r+m[7]*g+m[8]*b;r=cl(R);g=cl(G);b=cl(B)}
+    });
+    p[k]=r*255;p[k+1]=g*255;p[k+2]=b*255;
+  }
+  x.putImageData(d,0,0);
+}
+async function composite(){
+  const T=TEMPLATES[S.t],side=T.holes?56:24,pad=24,gap=18,foot=70;
+  const W=HW*2+side*2,H=pad+S.n*HH+(S.n-1)*gap+foot;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  x.fillStyle=T.bg;x.fillRect(0,0,W,H);
+  const load=s=>new Promise(r=>{if(!s)return r(null);const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=s});
+  if(S.t==='cream'){ // dust and scratches
+    let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+    for(let i=0;i<900;i++){x.fillStyle=rnd()<.75?`rgba(70,50,20,${.15+rnd()*.4})`:`rgba(255,250,235,${.3+rnd()*.5})`;x.beginPath();x.arc(rnd()*W,rnd()*H,rnd()*1.4+.3,0,7);x.fill()}
+    x.strokeStyle='rgba(80,60,30,.25)';x.lineWidth=1;for(let i=0;i<5;i++){const sx=rnd()*W;x.beginPath();x.moveTo(sx,rnd()*H*.3);x.lineTo(sx+(rnd()-.5)*40,H*(.5+rnd()*.5));x.stroke()}
+  }
+  if(S.t==='pink'){ // shimmer sheen + glitter
+    const g=x.createLinearGradient(0,0,W,H);g.addColorStop(.3,'rgba(255,255,255,0)');g.addColorStop(.45,'rgba(255,255,255,.28)');g.addColorStop(.6,'rgba(255,255,255,0)');
+    x.fillStyle=g;x.fillRect(0,0,W,H);
+    let seed=3;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+    x.fillStyle='rgba(255,255,255,.85)';for(let i=0;i<260;i++){x.beginPath();x.arc(rnd()*W,rnd()*H,rnd()*1.2+.3,0,7);x.fill()}
+  }
+  const L=leftPics(),R=rightPics();
+  for(let i=0;i<S.n;i++){
+    const t=document.createElement('canvas');t.width=HW*2;t.height=HH;const tx=t.getContext('2d');
+    tx.fillStyle='#222';tx.fillRect(0,0,HW*2,HH);const a=await load(L[i]),b=await load(R[i]);if(a)tx.drawImage(a,0,0,HW,HH);if(b)tx.drawImage(b,HW,0,HW,HH);
+    applyFilter(tx,HW*2,HH,S.f);x.drawImage(t,side,pad+i*(HH+gap));
+  }
+  if(T.holes){x.fillStyle='#efe9dc';for(let y=10;y<H-10;y+=26){x.fillRect(18,y,16,14);x.fillRect(W-34,y,16,14)}}
+  x.fillStyle=T.ink;x.textAlign='center';
+  x.font='900 20px Archivo, sans-serif';drawCaption(x,W/2,H-foot+30,T.ink);
+  x.font='600 11px Archivo, sans-serif';x.fillText('HALFSIES · '+today(),W/2,H-foot+52);
+  return c.toDataURL('image/png');
+}
+async function download(){
+  const url=await composite();
+  const mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(mobile&&navigator.canShare){try{const blob=await(await fetch(url)).blob();const file=new File([blob],'halfsies.png',{type:'image/png'});
+    if(navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=url;a.download='halfsies.png';document.body.append(a);a.click();a.remove();
+}
+async function copy(t,btn){
+  try{await navigator.clipboard.writeText(t)}catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity=0;document.body.append(ta);ta.select();ta.setSelectionRange(0,t.length);document.execCommand('copy');ta.remove()}
+  btn.textContent='Copied!';
+}
+
+
+// ---- 3 <-> 4 animations ----
+let busy=false;
+async function changeCount(n){
+  if(n===S.n||busy)return;busy=true;
+  const strip=document.querySelector('.printer .strip');
+  if(!strip){S.n=n;fitView(false);busy=false;return}
+  const frames=[...strip.querySelectorAll('.frame')];
+  if(n<S.n){ // scissors cut slowly across, the bottom piece tears away bit by bit
+    const last=frames[frames.length-1],gap=parseFloat(getComputedStyle(strip).rowGap)||10;
+    const cutY=last.offsetTop-gap/2,W=strip.offsetWidth;
+    // torn-off piece = copy of the bottom part, laid exactly over it
+    const piece=document.createElement('div');piece.className='strip bare '+S.t;
+    const host=strip.closest('.printer'),hr=host.getBoundingClientRect(),sr=strip.getBoundingClientRect();
+    piece.style.cssText=`position:absolute;left:${sr.left-hr.left}px;top:${sr.top-hr.top+cutY}px;width:${W}px;padding-top:${gap/2}px;box-shadow:none;transform-origin:100% 0;z-index:4`;
+    piece.append(last.cloneNode(true));
+    // ragged paper edge on top of the piece
+    let pts=[],x=0;while(x<100){pts.push(`${x}% ${Math.random()*4}px`);x+=2+Math.random()*3}pts.push('100% 0','100% 100%','0 100%');
+    piece.style.clipPath=`polygon(${pts.join(',')})`;
+    host.append(piece);last.style.visibility='hidden';
+    const line=document.createElement('div');line.className='cutline';line.style.top=cutY+'px';strip.append(line);
+    const sc=document.createElement('div');sc.className='scissors';sc.innerHTML='<svg viewBox="0 0 120 80" width="117" height="78"><g class="bl a"><path d="M44 40 L116 36 L112 41 Z" fill="#cfd3d6" stroke="#1c1812" stroke-width="2" stroke-linejoin="round"/><circle cx="20" cy="24" r="13" fill="none" stroke="#1c1812" stroke-width="7"/><path d="M30 32 L46 40" stroke="#1c1812" stroke-width="7" stroke-linecap="round"/></g><g class="bl b"><path d="M44 40 L116 44 L112 39 Z" fill="#e4e7e9" stroke="#1c1812" stroke-width="2" stroke-linejoin="round"/><circle cx="20" cy="56" r="13" fill="none" stroke="#1c1812" stroke-width="7"/><path d="M30 48 L46 40" stroke="#1c1812" stroke-width="7" stroke-linecap="round"/></g><circle cx="45" cy="40" r="3.5" fill="#1c1812"/></svg>';sc.style.top=(sr.top-hr.top+cutY-39)+'px';host.append(sc);
+    const D=2600,t0=performance.now();
+    await new Promise(done=>{(function tick(t){
+      const p=Math.min(1,(t-t0)/D),px=-110+p*(W+60);
+      sc.style.left=(sr.left-hr.left+px)+'px';
+      line.style.clipPath=`inset(0 0 0 ${Math.max(0,px+100)}px)`; // dashed line disappears behind the scissors
+      piece.style.transform=`translateY(${p*6}px) rotate(${p*p*7}deg)`; // left side sags as the cut grows
+      const cx=Math.max(0,px+105); // the strip itself loses its bottom part left of the scissors
+      strip.style.clipPath=`polygon(-60px -60px,calc(100% + 60px) -60px,calc(100% + 60px) calc(100% + 60px),${cx}px calc(100% + 60px),${cx}px ${cutY}px,-60px ${cutY}px)`;
+      p<1?requestAnimationFrame(tick):done();
+    })(t0)});
+    line.remove();sc.remove();
+    piece.style.transition='transform .9s cubic-bezier(.5,0,.9,.6),opacity .9s';
+    piece.style.transform='translate(30px,260px) rotate(18deg)';piece.style.opacity='0';
+    last.remove();strip.style.clipPath='';
+    await sleep(900);piece.remove();
+    S.n=n;
+  }else{ // printer pushes a new photo in from the top
+    const f=document.createElement('div');f.className='frame';
+    f.append(Object.assign(document.createElement('div'),{className:'half'}),Object.assign(document.createElement('div'),{className:'half'}));
+    const h=frames[0].offsetHeight,gap=parseFloat(getComputedStyle(strip).rowGap)||10;
+    f.style.cssText=`aspect-ratio:auto;height:0;margin-bottom:-${gap}px;transition:height .9s cubic-bezier(.3,.7,.2,1),margin .9s cubic-bezier(.3,.7,.2,1)`;
+    strip.insertBefore(f,frames[0]);
+    await sleep(30);f.style.height=h+'px';f.style.marginBottom='0px';
+    await sleep(950);
+    S.n=n;f.style.cssText='';
+  }
+  await sleep(500);busy=false;
+}
+
+
+// ---- caption colors: color the selected words, or the whole text if nothing is selected ----
+const PAL={red:'#7a1f1f',green:'#1f4d2b',blue:'#1f2f6b'};
+const cap=$('caption');
+function rgbKey(c){for(const k in PAL){const h=PAL[k];const rgb=`rgb(${parseInt(h.slice(1,3),16)}, ${parseInt(h.slice(3,5),16)}, ${parseInt(h.slice(5,7),16)})`;if(c===rgb)return k}return null}
+function getCaption(){ // -> [[text,colorKey|null],...]
+  const out=[],w=document.createTreeWalker(cap,NodeFilter.SHOW_TEXT);let n;
+  while(n=w.nextNode()){const k=rgbKey(getComputedStyle(n.parentElement).color);const l=out[out.length-1];if(l&&l[1]===k)l[0]+=n.data;else out.push([n.data,k])}
+  return out.length?out:[['',null]];
+}
+function setCaption(c){
+  cap.innerHTML='';
+  const segs=typeof c==='string'?[[c,null]]:c;
+  for(const [t,k] of segs){const sp=document.createElement('span');sp.textContent=String(t);if(PAL[k])sp.style.color=PAL[k];cap.append(sp)}
+}
+function drawCaption(x,cx,y,ink){
+  let segs=getCaption().map(([t,k])=>[t.replace(/\s+/g,' ').toUpperCase(),k]),total=0,left=40;
+  segs=segs.map(([t,k])=>{t=t.slice(0,left);left-=t.length;return[t,k]}).filter(s=>s[0]);
+  segs.forEach(([t])=>total+=x.measureText(t).width);
+  let px=cx-total/2;x.textAlign='left';
+  segs.forEach(([t,k])=>{x.fillStyle=PAL[k]||ink;x.fillText(t,px,y);px+=x.measureText(t).width});
+  x.textAlign='center';x.fillStyle=ink;
+}
+function paint(key){
+  const ink=getComputedStyle(document.body).color;
+  if(key==='black'){ // back to the normal text color
+    const sel=getSelection(),inside=sel.rangeCount&&cap.contains(sel.getRangeAt(0).commonAncestorContainer);
+    if(!(inside&&!sel.isCollapsed)){const r=document.createRange();r.selectNodeContents(cap);sel.removeAllRanges();sel.addRange(r)}
+    document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,ink);
+    if(!(inside&&!sel.isCollapsed))sel.collapseToEnd();return;
+  }
+  const sel=getSelection(),inside=sel.rangeCount&&cap.contains(sel.getRangeAt(0).commonAncestorContainer);
+  const partial=inside&&!sel.isCollapsed;
+  if(!partial){ // whole text; tapping the same color again resets it
+    const all=getCaption(),same=all.every(([t,k])=>k===key||!t.trim());
+    const r=document.createRange();r.selectNodeContents(cap);sel.removeAllRanges();sel.addRange(r);
+    document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,same?getComputedStyle(document.body).color:PAL[key]);
+    sel.collapseToEnd();
+  }else{document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,PAL[key])}
+}
+const pal=$('pal');
+const hist=$('hist');
+cap.addEventListener('focus',()=>{if(cap.isContentEditable){pal.classList.add('on');hist.classList.add('on')}});
+cap.addEventListener('blur',()=>{pal.classList.remove('on');hist.classList.remove('on')});
+hist.querySelectorAll('button').forEach(b=>{
+  b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('mousedown',e=>e.preventDefault());
+  b.addEventListener('click',()=>{cap.focus();document.execCommand(b.dataset.h)});
+});
+pal.querySelectorAll('button[data-c]').forEach(b=>{
+  b.addEventListener('pointerdown',e=>e.preventDefault()); // keep focus + selection in the text
+  b.addEventListener('mousedown',e=>e.preventDefault());
+  b.addEventListener('click',()=>{cap.focus();paint(b.dataset.c)});
+});
+
+// step 2 -> 3: the strip comes loose from the printer and glides into the shooting position
+let detaching=false;
+const stageW=()=>parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stw'))||(()=>{const d=document.createElement('div');d.style.width='var(--stw)';document.body.append(d);const w=d.offsetWidth;d.remove();return w})();
+async function detachThenStep3(){
+  if(detaching)return;detaching=true;
+  const strip=document.querySelector('.printer .strip'),slot=document.querySelector('.printer .slot'),feed=document.querySelector('.printer .feed');
+  if(strip){
+    const r=strip.getBoundingClientRect(),f0=strip.querySelector('.frame').getBoundingClientRect(),c=$('center').getBoundingClientRect();
+    const sc=stageW()/r.width,cx=c.left+c.width/2,cy=c.top+c.height/2;
+    const fx=f0.left+f0.width/2-r.left,fy=f0.top+f0.height/2-r.top;
+    const dx=cx-r.left-fx*sc,dy=cy-r.top-fy*sc;
+    feed.style.overflow='visible';
+    strip.style.transformOrigin='0 0';
+    strip.style.transition='transform 1s cubic-bezier(.65,0,.35,1)';
+    slot.style.transition='transform .8s cubic-bezier(.65,0,.35,1),opacity .8s cubic-bezier(.65,0,.35,1)';
+    // small tug downward first, as if it tears off the printer
+    strip.style.transform='translateY(10px)';
+    await sleep(180);
+    strip.style.transform=`translate(${dx}px,${dy}px) scale(${sc})`;
+    slot.style.transform='translateY(-24px) scale(.96)';slot.style.opacity='0';
+    await sleep(1020);
+  }
+  detaching=false;step3();
+}
+// step 3 -> 2: the reverse, the strip glides back up and slots into the printer
+async function backToStep2(){
+  if(detaching)return;detaching=true;
+  step2();
+  const strip=document.querySelector('.printer .strip'),slot=document.querySelector('.printer .slot'),feed=document.querySelector('.printer .feed');
+  const r=strip.getBoundingClientRect(),f0=strip.querySelector('.frame').getBoundingClientRect(),c=$('center').getBoundingClientRect();
+  const sc=stageW()/r.width,dx=c.left+c.width/2-r.left-(f0.left+f0.width/2-r.left)*sc,dy=c.top+c.height/2-r.top-(f0.top+f0.height/2-r.top)*sc;
+  feed.style.overflow='visible';strip.style.transformOrigin='0 0';
+  strip.style.transition='none';slot.style.transition='none';
+  strip.style.transform=`translate(${dx}px,${dy}px) scale(${sc})`;slot.style.transform='translateY(-24px) scale(.96)';slot.style.opacity='0';
+  strip.offsetHeight;
+  const ease='cubic-bezier(.65,0,.35,1)';
+  strip.style.transition=`transform 1s ${ease}`;slot.style.transition=`transform .8s ${ease} .15s,opacity .8s ${ease} .15s`;
+  strip.style.transform='translateY(10px)';slot.style.transform='';slot.style.opacity='1';
+  await sleep(1000);
+  strip.style.transition='transform .25s ease-out';strip.style.transform='';
+  await sleep(260);
+  feed.style.overflow='';strip.style.cssText='';slot.style.cssText='';
+  detaching=false;
+}
+// ================= person A: steps 1 to 5 =================
+function step1(){
+  S.role='A';S.me=[];S.them=null;
+  panel('Step 1 of 5','How many photos?','Pick the size of your strip. Each photo is split in two: you on the left, your person on the right.');
+  options({3:'3 photos (3×2)',4:'4 photos (4×2)'},String(S.n),k=>changeCount(+k));
+  buttons([['Next',step2]]);fitView(false);
+}
+function step2(){
+  panel('Step 2 of 5','Pick a layout','Choose how your strip looks.');
+  options(TEMPLATES,S.t,k=>{S.t=k;fitView(false)});
+  buttons([['Next',detachThenStep3],['Back',step1,'link']]);fitView(false);
+}
+function step3(){
+  S.me=[];
+  panel('Step 3 of 5','Take your half',`${S.n} shots on the left side. You can retake each one before moving on.`);
+  buttons([['Start camera',async()=>{if(!await camOrAlert())return;await shoot();step4()}],['Back',backToStep2,'link']]);
+  stage();
+}
+function step4(){
+  panel('Step 4 of 5','Pick a filter','This filter is used for both halves of the strip.');
+  options(FILTERS,S.f,k=>{S.f=k;fitView(false)});
+  buttons([['Next',step5],['Retake all',step3,'link']]);fitView(false);
+}
+function step5(){
+  const link=location.href.split('#')[0]+'#a='+enc({n:S.n,t:S.t,f:S.f,c:getCaption(),p:S.me});
+  panel('Step 5 of 5','Your half is ready','Send this link to your person. They see the poses you left them and finish each photo from their room.');
+  const bs=buttons([['Send the link',async()=>{
+    if(navigator.share){try{await navigator.share({title:'halfsies',text:'your half is waiting ★',url:link});return}catch(e){if(e.name==='AbortError')return}}
+    copy(link,bs[0]);
+  }],['Copy',()=>copy(link,bs[1]),'link'],['Start over',step1,'link']]);
+  $('url').textContent=link;fitView(true);
+}
+
+// ================= person B: shoot, then download =================
+function startB(d){
+  S.role='B';S.n=d.n;S.t=d.t;S.f=d.f;S.them=d.p;S.me=[];
+  if(d.c)setCaption(d.c);
+  $('caption').setAttribute('contenteditable','false');$('hint').style.display='none';
+  panel('Your turn','Your half is waiting',`Someone left you ${S.n} poses. Match them, mirror them, or ruin them. Your shots go on the right.`);
+  buttons([['Start camera',async()=>{if(!await camOrAlert())return;await shoot();finishB()}]]);
+  stage();
+}
+function finishB(){
+  panel('Done','Two halves, one strip','Here is your strip. Download it and send it back to your person.');
+  buttons([['Download',download],['Retake',()=>startB({n:S.n,t:S.t,f:S.f,p:S.them}),'link']]);
+  fitView(true);
+}
+
+const m=location.hash.match(/^#a=(.+)$/);
+let data=null;if(m){try{data=dec(m[1])}catch(e){}}
+data?startB(data):step1();
+addEventListener('hashchange',()=>location.reload()); // pasting a share link into the same tab
+</script>
+</body>
+</html>
