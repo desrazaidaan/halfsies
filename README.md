@@ -1,17 +1,25 @@
 # halfsies
 
-A long distance photobooth for two. One person takes their half of the strip, sends a link, and the other person fills in the other half from wherever they are.
+A long distance photobooth for two. Take turns: one person shoots their half of the strip and sends a link, the other fills in the other half from wherever they are. Or go live: both cameras run at the same time and every photo is taken together.
 
-**Live:** https://halfsies-mu.vercel.app
+**Live:** https://halfsies-mu.vercel.app · **Version:** 1.1.4
 
 ## How it works
-1. Pick 3 or 4 photos
-2. Pick a layout (Classic white, Noir, Film, Vintage cream, Blush)
-3. Take your half (left side), retake any shot
-4. Pick a filter
-5. Send the link. Your person shoots the right side and downloads the finished strip.
+1. Pick 2, 3 or 4 photos
+2. Pick a layout: Strip, Grid, Big + small or Wide row
+3. Pick a template, then Take turns or Go live
+4. Take your half, retake any shot
+5. Pick a filter
+6. Send the link (Take turns) or download the strip right away (Go live)
 
-Single `index.html`, no backend: the photos travel inside the share link.
+## No backend
+- halfsies is a static page: `index.html` and `about.html`. There is no backend and no database, and everything runs in your browser.
+- It only uses your camera, never your microphone.
+- Take turns: the photos travel inside the share link itself.
+- Go live: a free public PeerJS server and a Google STUN server only help the two browsers find each other. The video and photos then go straight from one browser to the other.
+
+## Captions
+Some captions are short lines from romance films and series, like Casablanca, Titanic, The Notebook, Love Actually and Friends. They belong to their original owners and are not covered by the MIT License.
 
 ## License
 MIT
