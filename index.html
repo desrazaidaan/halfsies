@@ -551,8 +551,10 @@ function applyFilter(x,w,h,key){
   x.putImageData(d,0,0);
 }
 async function composite(){
-  const T=TEMPLATES[S.t],side=T.holes?56:24,pad=24,gap=18,foot=70,FW=HW*2;
+  const T=TEMPLATES[S.t],side=T.holes?56:24,pad=24,gap=18,FW=HW*2;
   const g=geom(lay(),S.n),rows=[];
+  const capW=g.cols*FW+(g.cols-1)*gap-16,mx=document.createElement('canvas').getContext('2d');mx.font='900 20px Archivo, sans-serif';
+  const lines=captionLines(mx,capW),LH=25,foot=70+(lines.length-1)*LH; // the footer grows with the caption
   const box=g.items.map(it=>{const w=it.s*FW+(it.s-1)*gap,h=w*HH/FW;rows[it.r]=Math.max(rows[it.r]||0,h);return{it,w,h}});
   const rowY=[];let yy=pad;rows.forEach((h,r)=>{rowY[r]=yy;yy+=h+gap});
   const W=side*2+g.cols*FW+(g.cols-1)*gap,H=Math.round(yy-gap+foot);
@@ -584,8 +586,8 @@ async function composite(){
   }
   if(T.holes){x.fillStyle='#efe9dc';for(let y=10;y<H-10;y+=26){x.fillRect(18,y,16,14);x.fillRect(W-34,y,16,14)}}
   x.fillStyle=T.ink;x.textAlign='center';
-  x.font='900 20px Archivo, sans-serif';drawCaption(x,W/2,H-foot+30,T.ink);
-  x.font='600 11px Archivo, sans-serif';x.fillText('HALFSIES · '+today(),W/2,H-foot+52);
+  x.font='900 20px Archivo, sans-serif';drawCaption(x,W/2,H-foot+30,T.ink,lines,LH);
+  x.font='600 11px Archivo, sans-serif';x.fillText('HALFSIES · '+today(),W/2,H-18);
   return c.toDataURL('image/png');
 }
 function saveSheet(url){
@@ -744,12 +746,24 @@ function setCaption(c){
   const segs=typeof c==='string'?[[c,null]]:c;
   for(const [t,k] of segs){const sp=document.createElement('span');sp.textContent=String(t);if(PAL[k])sp.style.color=PAL[k];cap.append(sp)}
 }
-function drawCaption(x,cx,y,ink){
-  let segs=getCaption().map(([t,k])=>[t.replace(/\s+/g,' ').toUpperCase(),k]),total=0,left=40;
-  segs=segs.map(([t,k])=>{t=t.slice(0,left);left-=t.length;return[t,k]}).filter(s=>s[0]);
-  segs.forEach(([t])=>total+=x.measureText(t).width);
-  let px=cx-total/2;x.textAlign='left';
-  segs.forEach(([t,k])=>{x.fillStyle=PAL[k]||ink;x.fillText(t,px,y);px+=x.measureText(t).width});
+// caption split into lines that fit the strip, keeping each word's color
+function captionLines(x,maxW){
+  const words=[];
+  getCaption().forEach(([t,k])=>t.replace(/\s+/g,' ').toUpperCase().split(/(?= )/).forEach(w=>w&&words.push([w,k])));
+  const lines=[];let cur=[],w=0;
+  words.forEach(([t,k])=>{const tw=x.measureText(t).width;
+    if(cur.length&&w+tw>maxW){lines.push(cur);cur=[];w=0;t=t.replace(/^ /,'')}
+    if(!cur.length)t=t.replace(/^ /,'');
+    cur.push([t,k]);w+=x.measureText(t).width});
+  if(cur.length)lines.push(cur);
+  return lines.length?lines:[[['',null]]];
+}
+function drawCaption(x,cx,y,ink,lines,lh){
+  x.textAlign='left';
+  lines.forEach((segs,n)=>{
+    let total=0;segs.forEach(([t])=>total+=x.measureText(t).width);
+    let px=cx-total/2;segs.forEach(([t,k])=>{x.fillStyle=PAL[k]||ink;x.fillText(t,px,y+n*lh);px+=x.measureText(t).width});
+  });
   x.textAlign='center';x.fillStyle=ink;
 }
 function paint(key){
