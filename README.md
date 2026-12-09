@@ -2,7 +2,7 @@
 
 A long distance photobooth for two. Take turns: one person shoots their half of the strip and sends a link, the other fills in the other half from wherever they are. Or go live: both cameras run at the same time and every photo is taken together.
 
-**Live:** https://halfsies-mu.vercel.app · **Version:** 1.2.3
+**Live:** https://halfsies-mu.vercel.app · **Version:** 1.2.4
 
 ## How it works
 1. Pick 2, 3 or 4 photos

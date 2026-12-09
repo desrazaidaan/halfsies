@@ -179,6 +179,17 @@ p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:2
 /* live reactions */
 .react{position:fixed;left:50%;bottom:24px;transform:translate(-50%,10px);display:flex;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.7);box-shadow:0 4px 16px rgba(0,0,0,.08);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:8;opacity:0;pointer-events:none;transition:opacity .4s ease,transform .4s ease}
 .react.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.reactbtn{display:none}
+@media(max-width:860px){
+  /* phones: reactions fold into a round button at the bottom right */
+  .reactbtn{display:grid;place-items:center;position:fixed;right:16px;bottom:16px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.8);box-shadow:0 4px 16px rgba(0,0,0,.1);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--ink);z-index:9;opacity:0;pointer-events:none;transition:opacity .3s ease,transform .2s ease;-webkit-tap-highlight-color:transparent}
+  .reactbtn.on{opacity:1;pointer-events:auto}
+  body.reactopen .reactbtn{background:var(--ink);color:#fff}
+  .react.on{opacity:0;pointer-events:none}
+  body .react{left:auto!important;right:68px;bottom:16px!important;transform:translateX(10px)!important;max-width:calc(100vw - 100px)!important}
+  body.reactopen .react.on{opacity:1;pointer-events:auto;transform:none!important}
+  body.editing .react.on,body.editing .reactbtn.on{opacity:0;pointer-events:none}
+}
 .react button{border:0;background:none;font-size:22px;line-height:1;padding:4px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s}.react button:active{transform:scale(1.3)}
 .burst{position:fixed;font-size:30px;line-height:1;z-index:9;pointer-events:none;margin-left:-.5em;animation:burst 2.6s linear forwards}
 @keyframes burst{0%{transform:translate(0,0) scale(.4);opacity:0}10%{transform:translate(0,-6vh) scale(1.15);opacity:1}35%{transform:translate(var(--w1),-25vh) scale(1)}65%{transform:translate(var(--w2),-48vh) scale(1);opacity:1}100%{transform:translate(var(--w3),-75vh) scale(.9);opacity:0}}
@@ -905,7 +916,7 @@ function closePeer(notify){
   try{if(notify&&conn&&conn.open)conn.send({t:'bye'})}catch(e){}
   const p=peer;peer=null;conn=null;call=null;remote=null;try{p&&p.destroy()}catch(e){}
 }
-function endLive(){closeAsk();hiddenAt=0;camWasOn=false;clearTimeout(dropT);dropT=null;clearTimeout(retryT);reconnecting=false;liveHost=null;netHide();liveCapOpen=false;reactBar(false);closePeer(true);stopCam();liveRunning=false;if(location.hash)location.hash='';else toPrinter(step3)} // host: one step back to Pick a template, gliding back into the printer
+function endLive(){closeAsk();livePos=0;liveGo=null;partnerReady=null;hiddenAt=0;camWasOn=false;clearTimeout(dropT);dropT=null;clearTimeout(retryT);reconnecting=false;liveHost=null;netHide();liveCapOpen=false;reactBar(false);closePeer(true);stopCam();liveRunning=false;if(location.hash)location.hash='';else toPrinter(step3)} // host: one step back to Pick a template, gliding back into the printer
 
 // person A: opens a room and shares the link
 async function startLive(){
@@ -973,7 +984,16 @@ function dropped(){
   },1500)}
 }
 let reconnecting=false;
-function rejoined(){clearTimeout(dropT);dropT=null;clearTimeout(retryT);reconnecting=false;netSet('','waiting');closeAsk()}
+function rejoined(){clearTimeout(dropT);dropT=null;clearTimeout(retryT);reconnecting=false;netSet('','waiting');closeAsk();if(S.role==='A')sendState()}
+function sendState(){sendL({t:'state',phase:liveRunning?'run':liveCapOpen?'done':'wait',i:livePos,f:S.f,cap:getCaption(),a:S.me,b:S.them})}
+function adoptState(d){ // B opened the same link again: carry on from where A is
+  if(S.role!=='B'||liveRunning||liveCapOpen||!liveStrip)return;
+  if(d.phase==='wait')return;
+  const arr=x=>Array.isArray(x)?x.map(v=>typeof v==='string'&&v.startsWith('data:image/')?v:null):[];
+  S.me=arr(d.b);S.them=arr(d.a);if(FILTERS[d.f])S.f=d.f;liveCap(d.cap);
+  if(d.phase==='done'){for(let k=0;k<S.n;k++)fillFrame(k);livePos=S.n;finishLive()}
+  else runLive(typeof d.i==='number'?d.i:0);
+}
 function repointVideos(){ // after a reconnect: point the existing video tiles at the new streams
   const vs=document.querySelectorAll('.strip video');if(!vs.length)return false;
   vs.forEach(v=>{const src=v.dataset.who==='them'?remote:stream;if(src&&v.srcObject!==src){v.srcObject=src;v.play().catch(()=>{})}});
@@ -1022,6 +1042,7 @@ document.addEventListener('visibilitychange',()=>{
 let joinT=null;
 function joined(){
   clearTimeout(joinT);
+  if(S.role==='A'&&(liveRunning||liveCapOpen)){rejoined();return}
   panel('Live','You are both here',S.role==='A'?'Get ready. The Start button shows up in a moment.':'Get ready. Your person starts the booth.');
   buttons([['Leave',endLive,'ghost']]);
   if(S.role==='A')setTimeout(()=>{
@@ -1036,40 +1057,86 @@ function onLiveData(d){
   if(d.t==='filter'){if(FILTERS[d.f]){S.f=d.f;if(liveCapOpen){liveFilters();fitView(false)}}return} // kept even if this side is still finishing its last photo
   if(d.t==='next'){liveNext[d.i]=!!d.ok;liveCb&&liveCb(d);return}
   if(d.t==='retakeReq'){liveReq[d.i]=true;liveCb&&liveCb(d);return}
+  if(d.t==='ready'){if(S.role==='A')partnerReady=d;sendShots(d.need);liveCb&&liveCb(d);return}
+  if(d.t==='go'){if(typeof d.i==='number')liveGo=d.i;return}
+  if(d.t==='need'){sendShots(d.l);return}
+  if(d.t==='state'){adoptState(d);return}
   if(d.t==='again'){liveAgain();return}
   if(d.t==='cap'){liveCap(d.c);return}
   if(d.t==='react'){if(REACTS.includes(d.e))burst(d.e);return}
   if(d.t==='start')runLive();
-  else if(d.t==='shot'&&typeof d.img==='string'&&d.img.startsWith('data:image/'))S.them[d.i]=d.img;
-  else if(d.t==='bye')lost();
+  else if(d.t==='shot'&&typeof d.img==='string'&&d.img.startsWith('data:image/')){S.them[d.i]=d.img;if(liveStrip&&(d.i<livePos||liveCapOpen)&&liveStrip.children[d.i])fillFrame(d.i)} // a late photo from before a drop
+  else if(d.t==='bye'){if(S.role==='A'){try{conn.close()}catch(e){}dropped()}else lost()} // the room stays open for B to come back with the same link
 }
 function waitShot(i,ms){return new Promise(r=>{const t0=Date.now();(function chk(){if(S.them[i])return r(true);if(Date.now()-t0>ms)return r(false);setTimeout(chk,100)})()})}
-// both browsers run the same schedule: 5s countdown, both snap, swap photos, next frame
-async function runLive(){
+// both browsers run the same schedule: 5s countdown, both snap, swap photos, next frame.
+// if one person drops out, the booth pauses and picks up again when they are back
+let livePos=0,liveGo=null,partnerReady=null;
+function sendL(d){try{conn&&conn.open&&conn.send(d)}catch(e){}}
+function together(){return !!(peer&&conn&&conn.open&&!reconnecting)}
+function fillFrame(k){const f=liveStrip.children[k];if(!f)return;const [m,t]=halves(k);m.innerHTML='';t.innerHTML='';if(S.me[k])m.append(img(S.me[k]));if(S.them[k])t.append(img(S.them[k]));f.classList.remove('active')}
+function sendShots(list){(list||[]).forEach(k=>{if(typeof k==='number'&&S.me[k])sendL({t:'shot',i:k,img:S.me[k]})})}
+function needList(upto){const l=[];for(let k=0;k<upto;k++)if(!S.them[k])l.push(k);return l}
+function pausedPanel(){panel('Live','Paused','Your person stepped away. The booth picks up again when they are back.');buttons([['Leave',endLive,'ghost']])}
+// both sides meet before every countdown. Person A says which photo is next, B follows
+async function meet(i){
+  let shown=false;
+  while(liveRunning){
+    if(!together()){if(!shown){pausedPanel();shown=true}await sleep(300);continue}
+    if(S.role==='A'){
+      sendL({t:'ready',i,need:needList(i)});
+      const t0=Date.now();while(liveRunning&&!partnerReady&&together()&&Date.now()-t0<5000)await sleep(100);
+      if(!partnerReady||!together())continue;
+      partnerReady=null;sendL({t:'go',i});return i;
+    }else{
+      liveGo=null;sendL({t:'ready',i,need:needList(i)});
+      const t0=Date.now();while(liveRunning&&liveGo===null&&together()&&Date.now()-t0<5000)await sleep(100);
+      if(liveGo===null||!together())continue;
+      return liveGo;
+    }
+  }
+  return i;
+}
+function jumpTo(g,i){ // B follows A to photo g
+  if(g>i){for(let k=i;k<g;k++)fillFrame(k);const l=needList(g);if(l.length)sendL({t:'need',l})}
+  else{for(let k=g;k<=i&&k<S.n;k++){if(k>g){S.me[k]=null;S.them[k]=null}fillFrame(k)}S.me[g]=null;S.them[g]=null}
+  focus(liveStrip,g);paintLive(g);
+}
+async function runLive(start){
   if(liveRunning)return;liveRunning=true;capLock(true);
-  panel('Live','Smile!','5 seconds for each photo. Both cameras snap at the same time.');
-  for(let i=0;i<S.n;i++){
+  start=Math.max(0,Math.min(S.n-1,start|0));
+  for(let k=0;k<start;k++)fillFrame(k);
+  if(start>0){focus(liveStrip,start);paintLive(start)}
+  let i=start,lead='5 seconds for each photo. Both cameras snap at the same time.';
+  while(i<S.n){
     if(!liveRunning)return;
-    if(i>0){focus(liveStrip,i);await sleep(900);paintLive(i)}
-   while(true){
+    livePos=i;
+    const g=await meet(i);
     if(!liveRunning)return;
+    if(g!==i){jumpTo(g,i);i=g;livePos=i;await sleep(700)}
+    panel('Live','Smile!',lead);lead='5 seconds for each photo. Both cameras snap at the same time.';
     const f=liveStrip.children[i],c=document.createElement('div');c.className='count';f.append(c);
-    for(let n=5;n>0;n--){c.textContent=n;await sleep(1000)}
+    let ok=true;
+    for(let n=5;n>0;n--){c.textContent=n;await sleep(1000);if(!liveRunning)return;if(!together()){ok=false;break}}
     c.remove();
+    if(!ok)continue; // they dropped mid countdown: wait, then count again
     const shot=grab();S.me[i]=shot;
-    try{conn.send({t:'shot',i,img:shot})}catch(e){}
+    sendL({t:'shot',i,img:shot});
     const [mine,theirs]=halves(i);
     mine.innerHTML='';mine.append(img(shot));flash(mine);
     const got=await waitShot(i,8000);
     theirs.innerHTML='';if(got)theirs.append(img(S.them[i]));
     f.classList.remove('active');
-    if(await liveDecide(i,i===S.n-1))break;
-    S.me[i]=null;S.them[i]=null;paintLive(i); // either person asked for a retake: both shoot this photo again
-    panel('Live','Smile!','Retaking this photo. 5 seconds.');
-   }
-    await sleep(300);
+    if(!got){paintLive(i);continue} // their photo never came: shoot this one again together
+    if(await liveDecide(i,i===S.n-1)){
+      i++;await sleep(300);
+      if(i<S.n){focus(liveStrip,i);await sleep(900);paintLive(i)}
+    }else{
+      S.me[i]=null;S.them[i]=null;paintLive(i); // either person asked for a retake: both shoot this photo again
+      lead='Retaking this photo. 5 seconds.';
+    }
   }
-  liveRunning=false;finishLive();
+  livePos=S.n;liveRunning=false;finishLive();
 }
 // after each live photo: 3s to ask for a retake. Person A decides for both, so the strips never drift apart
 let liveNext={},liveReq={},liveCb=null;
@@ -1083,12 +1150,13 @@ function liveDecide(i,last){return new Promise(res=>{
     buttons([['Retake',()=>fin(false)]]);$('actions').append(lb);label();
     if(liveReq[i])return fin(false);
     liveCb=d=>{if(d.t==='retakeReq'&&d.i===i)fin(false)};
-    t=setInterval(()=>{left--;if(left<=0)fin(true);else label()},1000);
+    t=setInterval(()=>{const b=$('actions').querySelector('button');if(!together()){if(b)b.disabled=true;label('Waiting for your person…');return}if(b)b.disabled=false;left--;if(left<=0)fin(true);else label()},1000);
   }else{
-    const bs=buttons([['Retake',()=>{try{conn.send({t:'retakeReq',i})}catch(e){}bs[0].disabled=true;label('Asking for a retake…')}]]);$('actions').append(lb);label();
+    const bs=buttons([['Retake',()=>{if(!together())return;sendL({t:'retakeReq',i});bs[0].disabled=true;label('Asking for a retake…')}]]);$('actions').append(lb);label();
     if(i in liveNext)return end(liveNext[i]);
-    liveCb=d=>{if(d.t==='next'&&d.i===i)end(d.ok)};
-    t=setInterval(()=>{left--;if(left>0)label();if(left<=-8)end(true)},1000); // no answer from A: carry on
+    let asked=false;bs[0].addEventListener('click',()=>asked=true);
+    liveCb=d=>{if(d.t==='next'&&d.i===i)end(d.ok);else if(d.t==='ready'&&typeof d.i==='number')end(d.i>i)}; // A already moved on while we were apart
+    t=setInterval(()=>{if(!together()){bs[0].disabled=true;label('Waiting for your person…');return}bs[0].disabled=asked;left--;if(left>0)label();else if(asked)label('Asking for a retake…');if(left<=-8)end(true)},1000); // no answer from A: carry on
   }
 })}
 function liveAgain(){ // Retake all, started by either person
@@ -1108,10 +1176,14 @@ function burst(e){ // rises from its own button and drifts up the screen, like r
 }
 function reactBar(on){
   let r=$('react');
-  if(!on){if(r)r.classList.remove('on');return}
+  const rb=()=>$('reactbtn');
+  if(!on){if(r)r.classList.remove('on');if(rb())rb().classList.remove('on');document.body.classList.remove('reactopen');return}
   if(!r){r=document.createElement('div');r.id='react';r.className='react';
-    REACTS.forEach(e=>{const b=document.createElement('button');b.textContent=e;b.setAttribute('aria-label','React '+e);b.onclick=()=>{burst(e);try{conn&&conn.open&&conn.send({t:'react',e})}catch(x){}};r.append(b)});document.body.append(r)}
-  requestAnimationFrame(()=>r.classList.add('on'));
+    REACTS.forEach(e=>{const b=document.createElement('button');b.textContent=e;b.setAttribute('aria-label','React '+e);b.onclick=()=>{burst(e);try{conn&&conn.open&&conn.send({t:'react',e})}catch(x){}};r.append(b)});document.body.append(r);
+    const t=document.createElement('button');t.id='reactbtn';t.className='reactbtn';t.setAttribute('aria-label','Reactions');
+    t.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/></svg>';
+    t.onclick=()=>document.body.classList.toggle('reactopen');document.body.append(t)}
+  requestAnimationFrame(()=>{r.classList.add('on');rb().classList.add('on')});
 }
 function liveFilters(){options(FILTERS,S.f,k=>{S.f=k;fitView(false);try{conn&&conn.open&&conn.send({t:'filter',f:k})}catch(e){}})}
 function finishLive(){
