@@ -192,16 +192,17 @@ p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:2
 .net{position:fixed;left:var(--side);bottom:28px;height:32px;display:flex;align-items:center;gap:8px;font:600 12px Archivo;letter-spacing:.5px;color:var(--muted);z-index:6;opacity:0;pointer-events:none;transition:opacity .5s ease}
 .net.on{opacity:1}
 .net .dot{width:12px;height:12px;border-radius:50%;background:#b9b09c;box-shadow:0 0 0 3px rgba(185,176,156,.25);transition:background .3s,box-shadow .3s}
-.net.good .dot{background:#2f9e44;box-shadow:0 0 0 3px rgba(47,158,68,.22)}
-.net.ok .dot{background:#e8890c;box-shadow:0 0 0 3px rgba(232,137,12,.22)}
-.net.bad .dot{background:#c92a2a;box-shadow:0 0 0 3px rgba(201,42,42,.22)}
+.net{gap:16px}.pp{display:flex;align-items:center;gap:7px}.pp .who{font-weight:400;opacity:.8}
+.pp.good .dot{background:#2f9e44;box-shadow:0 0 0 3px rgba(47,158,68,.22)}
+.pp.ok .dot{background:#e8890c;box-shadow:0 0 0 3px rgba(232,137,12,.22)}
+.pp.bad .dot{background:#c92a2a;box-shadow:0 0 0 3px rgba(201,42,42,.22)}
 @media(max-width:860px){.net{left:16px;bottom:16px}}
 .info:hover{background:var(--ink);color:#fff}
 @media(max-width:860px){.info{left:16px;bottom:16px}}
 </style>
 </head>
 <body>
-<div class="net" id="net"><span class="dot"></span><span id="netTxt">waiting</span></div>
+<div class="net" id="net"><span class="pp" id="netMe"><span class="dot"></span><span class="who">You</span><span class="ms">waiting</span></span><span class="pp" id="netThem"><span class="dot"></span><span class="who">Them</span><span class="ms">–</span></span></div>
 <a class="info" href="about.html" aria-label="About halfsies">i</a>
 <div class="wrap">
   <div id="left">
@@ -792,19 +793,23 @@ function paintLive(i){
 }
 // live connection meter, bottom left: a ping every 2s over the data channel
 let netT=null,netLast=0;
-function netSet(cls,txt){const n=$('net');n.classList.remove('good','ok','bad');if(cls)n.classList.add(cls);$('netTxt').textContent=txt}
+const netCls=ms=>ms<120?'good':ms<300?'ok':'bad';
+function netPut(id,cls,txt){const n=$(id);n.classList.remove('good','ok','bad');if(cls)n.classList.add(cls);n.querySelector('.ms').textContent=txt}
+function netSet(cls,txt){netPut('netMe',cls,txt)}
+let netMine=null,netTheirsAt=0;
 function netShow(){
-  $('net').classList.add('on');netSet('','waiting');clearInterval(netT);netLast=0;
+  $('net').classList.add('on');netSet('','waiting');netPut('netThem','','–');clearInterval(netT);netLast=0;netMine=null;netTheirsAt=0;
   netT=setInterval(()=>{
     if(!conn||!conn.open){netSet('','waiting');return}
-    try{conn.send({t:'ping',ts:performance.now()})}catch(e){}
+    try{conn.send({t:'ping',ts:performance.now(),my:netMine})}catch(e){} // also tells them what you measured
+    if(netTheirsAt&&performance.now()-netTheirsAt>6000)netPut('netThem','bad','no signal');
     if(netLast&&performance.now()-netLast>6000)netSet('bad','no signal');
   },2000);
 }
 function netHide(){clearInterval(netT);netT=null;$('net').classList.remove('on')}
 function netPong(ts){
   netLast=performance.now();const ms=Math.round(netLast-ts);
-  netSet(ms<120?'good':ms<300?'ok':'bad',ms+' ms');
+  netMine=ms;netSet(netCls(ms),ms+' ms');
 }
 // the video sent to your person is a lighter copy (about 640x360, 24fps, ~700 kbps) so it stays smooth;
 // photos are still grabbed from your own full camera
@@ -886,7 +891,7 @@ function joined(){
 }
 function onLiveData(d){
   if(!d)return;
-  if(d.t==='ping'){try{conn.send({t:'pong',ts:d.ts})}catch(e){}return}
+  if(d.t==='ping'){try{conn.send({t:'pong',ts:d.ts})}catch(e){}if(typeof d.my==='number'){netTheirsAt=performance.now();netPut('netThem',netCls(d.my),Math.round(d.my)+' ms')}return}
   if(d.t==='pong'){if(typeof d.ts==='number')netPong(d.ts);return}
   if(d.t==='filter'){if(FILTERS[d.f]){S.f=d.f;if(liveCapOpen){liveFilters();fitView(false)}}return} // kept even if this side is still finishing its last photo
   if(d.t==='next'){liveNext[d.i]=!!d.ok;liveCb&&liveCb(d);return}
