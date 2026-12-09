@@ -174,8 +174,6 @@ p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:2
   .printer{--sw:min(240px,calc((100dvh - 330px)/var(--k)))}
   .feed{padding-bottom:10px}
   #right{transition:opacity .4s ease}.wrap.shooting #right{opacity:0;pointer-events:none}
-  /* after each shot: Retake and "Next photo in 3" sit at the bottom, under the strip */
-  .wrap.shooting #actions:has(.autonext){position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9}
   .wrap.mrow{grid-template-rows:auto auto 1fr;align-content:start}.wrap.mrow #center{height:clamp(240px,38dvh,320px);margin:12px 0 0}.wrap.mrow #right{align-self:start;margin-top:14px}
 }
 /* live reactions */
