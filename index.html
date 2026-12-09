@@ -174,6 +174,8 @@ p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:2
   .printer{--sw:min(240px,calc((100dvh - 330px)/var(--k)))}
   .feed{padding-bottom:10px}
   #right{transition:opacity .4s ease}.wrap.shooting #right{opacity:0;pointer-events:none}
+  /* after each shot: Retake and "Next photo in 3" sit at the bottom, under the strip */
+  .wrap.shooting #actions:has(.autonext){position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9}
   .wrap.mrow{grid-template-rows:auto auto 1fr;align-content:start}.wrap.mrow #center{height:clamp(240px,38dvh,320px);margin:12px 0 0}.wrap.mrow #right{align-self:start;margin-top:14px}
 }
 /* live reactions */
@@ -200,12 +202,19 @@ p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:2
 .pp.bad .dot{background:#c92a2a;box-shadow:0 0 0 3px rgba(201,42,42,.22)}
 @media(max-width:860px){.net{left:16px;bottom:16px}}
 .info:hover{background:var(--ink);color:#fff}
+/* Live: info button sits left of the ping */
+body:has(#net.on) .info.hide{opacity:1;pointer-events:auto}
+body:has(#net.on) .net{left:calc(var(--side) + 46px)}
+@media(max-width:860px){body:has(#net.on) .net{left:62px}}
+/* About opens over the page, so the booth (and a live call) stays where it was */
+.aboutov{position:fixed;inset:0;z-index:50;background:var(--bg);opacity:0;transition:opacity .3s ease}.aboutov.on{opacity:1}
+.aboutov iframe{width:100%;height:100%;border:0;display:block}
 @media(max-width:860px){.info{left:16px;bottom:16px}}
 </style>
 </head>
 <body>
 <div class="net" id="net"><span class="pp" id="netMe"><span class="dot"></span><span class="who">You</span><span class="ms">waiting</span></span><span class="pp" id="netThem"><span class="dot"></span><span class="who">Them</span><span class="ms">–</span></span></div>
-<a class="info" href="about.html" aria-label="About halfsies">i</a>
+<a class="info" href="about.html" aria-label="About halfsies" onclick="return openAbout()">i</a>
 <div class="wrap">
   <div id="left">
     <div class="logo"><span class="star">★</span><span class="brand">halfsies</span></div>
@@ -295,6 +304,12 @@ function dec2(str){
 const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
 
 // ---- left panel helpers ----
+function openAbout(){
+  if(document.querySelector('.aboutov'))return false;
+  const o=document.createElement('div');o.className='aboutov';o.innerHTML='<iframe src="about.html" title="About halfsies"></iframe>';
+  document.body.append(o);requestAnimationFrame(()=>o.classList.add('on'));return false;
+}
+addEventListener('message',e=>{const o=document.querySelector('.aboutov');if(o&&e.data==='halfsies:closeAbout'&&e.source===o.querySelector('iframe').contentWindow){{o.classList.remove('on');setTimeout(()=>o.remove(),300)}}});
 function panel(step,title,lead){inStep1=false;document.querySelector('.info').classList.add('hide');$('step').textContent=step;$('title').textContent=title;$('lead').textContent=lead;$('opts').innerHTML='';$('actions').innerHTML='';$('actions').className='';$('url').textContent=''}
 function options(map,cur,onPick){
   const box=$('opts');box.innerHTML='';
@@ -1024,7 +1039,7 @@ function onLiveData(d){
   if(d.t==='next'){liveNext[d.i]=!!d.ok;liveCb&&liveCb(d);return}
   if(d.t==='retakeReq'){liveReq[d.i]=true;liveCb&&liveCb(d);return}
   if(d.t==='again'){liveAgain();return}
-  if(d.t==='cap'){if(liveCapOpen)liveCap(d.c);return}
+  if(d.t==='cap'){liveCap(d.c);return}
   if(d.t==='react'){if(REACTS.includes(d.e))burst(d.e);return}
   if(d.t==='start')runLive();
   else if(d.t==='shot'&&typeof d.img==='string'&&d.img.startsWith('data:image/'))S.them[d.i]=d.img;
@@ -1081,7 +1096,7 @@ function liveDecide(i,last){return new Promise(res=>{
 function liveAgain(){ // Retake all, started by either person
   if(liveRunning)return;liveCapOpen=false;reactBar(false);S.me=[];S.them=[];liveNext={};liveReq={};
   panel('Live','Again!','Both of you are back in the booth.');buttons([]);
-  liveStage();setTimeout(runLive,1400);
+  liveStage();camBack().then(()=>setTimeout(runLive,1400));
 }
 const REACTS=['❤️','😂','😍','😭','🔥','👏','🫶','😡','💀'];
 function burst(e){ // rises from its own button and drifts up the screen, like reactions on a livestream
@@ -1102,11 +1117,14 @@ function reactBar(on){
 }
 function liveFilters(){options(FILTERS,S.f,k=>{S.f=k;fitView(false);try{conn&&conn.open&&conn.send({t:'filter',f:k})}catch(e){}})}
 function finishLive(){
-  netHide();
-  // camera and data link stay open: both people share the filter and can retake all
+  // ping stays: the link is still open on the Done screen
+  // the data link stays open (filter, caption, Retake all); the camera pauses until Retake all
+  stopCam();
   panel('Done','Two halves, one strip','Pick a filter, then download your strip.');
   liveCapOpen=true;liveFilters();reactBar(true);
-  const bs=buttons([['Retake all',()=>{try{conn&&conn.open&&conn.send({t:'again'})}catch(e){}liveAgain()},'ghost'],['dl',download,'icon'],['New live',()=>{liveCapOpen=false;reactBar(false);closePeer(true);stopCam();if(location.hash)location.hash='';else step1()}]]);
+  // both phones start from the host's caption (each page rolled its own random quote)
+  if(S.role==='A')try{conn&&conn.open&&conn.send({t:'cap',c:getCaption()})}catch(e){}
+  const bs=buttons([['Retake all',()=>{try{conn&&conn.open&&conn.send({t:'again'})}catch(e){}liveAgain()},'ghost'],['dl',download,'icon'],['New live',()=>{liveCapOpen=false;reactBar(false);netHide();closePeer(true);stopCam();if(location.hash)location.hash='';else step1()}]]);
   bs[1].setAttribute('aria-label','Download');bs[1].innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   $('actions').classList.add('share');
   fitView(false);printOut();
