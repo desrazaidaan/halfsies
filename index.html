@@ -172,7 +172,20 @@ p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:2
   .hint,.url{display:none}#actions{justify-content:center}.pal{justify-content:center}.tools{justify-content:center;gap:14px}.hist{margin-left:0}.caption{font-size:16px;text-align:center}
   .printer{--sw:min(240px,calc((100dvh - 330px)/var(--k)))}
   .feed{padding-bottom:10px}
+  #right{transition:opacity .4s ease}.wrap.shooting #right{opacity:0;pointer-events:none}
+  .wrap.mrow{grid-template-rows:auto auto 1fr;align-content:start}.wrap.mrow #center{height:clamp(240px,38dvh,320px);margin:12px 0 0}.wrap.mrow #right{align-self:start;margin-top:14px}
 }
+/* live reactions */
+.react{position:fixed;left:50%;bottom:24px;transform:translate(-50%,10px);display:flex;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.7);box-shadow:0 4px 16px rgba(0,0,0,.08);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:8;opacity:0;pointer-events:none;transition:opacity .4s ease,transform .4s ease}
+.react.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.react button{border:0;background:none;font-size:22px;line-height:1;padding:4px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s}.react button:active{transform:scale(1.3)}
+.burst{position:fixed;font-size:30px;line-height:1;z-index:9;pointer-events:none;margin-left:-.5em;animation:burst 2.6s linear forwards}
+@keyframes burst{0%{transform:translate(0,0) scale(.4);opacity:0}10%{transform:translate(0,-6vh) scale(1.15);opacity:1}35%{transform:translate(var(--w1),-25vh) scale(1)}65%{transform:translate(var(--w2),-48vh) scale(1);opacity:1}100%{transform:translate(var(--w3),-75vh) scale(.9);opacity:0}}
+@media(max-width:860px){.react{bottom:14px;max-width:min(260px,calc(100vw - 40px));overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}.react::-webkit-scrollbar{display:none}.react button{font-size:22px;flex:none;scroll-snap-align:center}}
+/* save sheet (iOS) */
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(244,239,228,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;opacity:0;transition:opacity .3s ease}
+.sheet.on{opacity:1}.sheet img{max-width:88vw;max-height:62dvh;box-shadow:0 10px 30px rgba(0,0,0,.18);-webkit-touch-callout:default}
+.sheet p{font-size:13px;color:var(--muted);text-align:center;margin:0}.sheetbtns{display:flex;gap:10px}
 /* info button, bottom left: opens the About page */
 .info{position:fixed;left:var(--side);bottom:28px;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--ink);color:var(--ink);display:flex;align-items:center;justify-content:center;font:600 15px Georgia,serif;font-style:italic;text-decoration:none;z-index:6}
 .info.hide{opacity:0;pointer-events:none}.info{transition:opacity .5s ease}
@@ -303,6 +316,7 @@ function liveVideo(){const v=document.createElement('video');v.autoplay=v.muted=
 function show(node){$('center').innerHTML='';$('center').append(node)}
 // whole strip scaled to fit the screen; animate = slides out of the printer
 function fitView(animate,bare){
+  document.querySelector('.wrap').classList.remove('shooting');
   capLock(false);
   setWide(false);
   const p=document.createElement('div');p.className='printer';
@@ -333,13 +347,16 @@ function frameW(cols){ // every layout: each photo cell = basic strip size; Big 
   return Math.min(stageW(),free/(cols*1.07));
 }
 // caption is display-only while shooting (step 4), editable everywhere else (never for person B)
+let liveCapOpen=false; // live done screen: both people edit the caption together
 function capLock(on){
   const c=$('caption');
-  if(on||S.role==='B'){c.blur();c.setAttribute('contenteditable','false');c.style.cursor='default'}
+  if(on||S.role==='B'&&!liveCapOpen){c.blur();c.setAttribute('contenteditable','false');c.style.cursor='default'}
   else{c.setAttribute('contenteditable','true');c.style.cursor=''}
-  $('hint').classList.toggle('off',on||S.role==='B');
+  $('hint').classList.toggle('off',on||S.role==='B'&&!liveCapOpen);
 }
 function setWide(on){
+  document.querySelector('.wrap').classList.toggle('mrow',on&&lay()==='row'&&innerWidth<=860);
+  if(innerWidth<=860)on=false; // phones: caption keeps its row under the strip
   const w=document.querySelector('.wrap'),r=$('right');
   const row=on&&lay()==='row'&&innerWidth>860;
   w.classList.toggle('rowmode',row);w.classList.remove('lastshot','rowhide');
@@ -351,6 +368,7 @@ function setWide(on){
 // where the active photo sits: the middle of the normal centre column (same spot as the basic strip)
 function focusX(st){return innerWidth<=860?st.clientWidth/2:(stageW()+90)/2}
 function stage(){
+  document.querySelector('.wrap').classList.add('shooting');
   capLock(false); // still editable until the camera starts
   setWide(lay()!=='strip');
   const st=document.createElement('div');st.className='stage';const strip=buildStrip();const cols=+strip.dataset.cols||1;st.style.setProperty('--cols',cols);st.style.setProperty('--stw',frameW(cols)+'px');st.append(strip);show(st);
@@ -511,8 +529,17 @@ async function composite(){
   x.font='600 11px Archivo, sans-serif';x.fillText('HALFSIES · '+today(),W/2,H-foot+52);
   return c.toDataURL('image/png');
 }
+function saveSheet(url){
+  const o=document.createElement('div');o.className='sheet';
+  o.innerHTML='<img alt="Your halfsies strip"><p>Press and hold the photo, then tap Save to Photos.</p><div class="sheetbtns"><button class="btn solid" data-a="share">Share</button><button class="btn ghost" data-a="close">Close</button></div>';
+  o.querySelector('img').src=url;document.body.append(o);requestAnimationFrame(()=>o.classList.add('on'));
+  const close=()=>{o.classList.remove('on');setTimeout(()=>o.remove(),300)};
+  o.addEventListener('click',async e=>{const b=e.target.closest('button');if(e.target===o||b&&b.dataset.a==='close')return close();
+    if(b&&b.dataset.a==='share'){try{const blob=await(await fetch(url)).blob();await navigator.share({files:[new File([blob],'halfsies.png',{type:'image/png'})]})}catch(err){}}});
+}
 async function download(){
   const url=await composite();
+  if(/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))return saveSheet(url); // iOS ignores <a download> and the share sheet's Save to Files can fail
   const mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   if(mobile&&navigator.canShare){try{const blob=await(await fetch(url)).blob();const file=new File([blob],'halfsies.png',{type:'image/png'});
     if(navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}}
@@ -685,6 +712,10 @@ function paint(key){
 }
 const pal=$('pal');
 const hist=$('hist');
+cap.addEventListener('input',()=>{if(liveCapOpen&&conn&&conn.open)try{conn.send({t:'cap',c:getCaption()})}catch(e){}});
+function capOffset(){const sel=getSelection();if(!sel.rangeCount||!cap.contains(sel.anchorNode))return null;const r=sel.getRangeAt(0).cloneRange();r.selectNodeContents(cap);r.setEnd(sel.anchorNode,sel.anchorOffset);return r.toString().length}
+function capRestore(off){if(off==null)return;const w=document.createTreeWalker(cap,NodeFilter.SHOW_TEXT);let n,left=off;while(n=w.nextNode()){if(left<=n.data.length){const r=document.createRange();r.setStart(n,left);r.collapse(true);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);return}left-=n.data.length}}
+function liveCap(c){if(!Array.isArray(c))return;const off=document.activeElement===cap?capOffset():null;setCaption(c.filter(x=>Array.isArray(x)&&typeof x[0]==='string').map(x=>[x[0].slice(0,200),typeof x[1]==='string'?x[1]:null]));capRestore(off)}
 cap.addEventListener('focus',()=>{if(cap.isContentEditable){pal.classList.add('on');hist.classList.add('on');$('hint').classList.add('off')}});
 cap.addEventListener('blur',()=>{pal.classList.remove('on');hist.classList.remove('on');$('hint').classList.remove('off')});
 hist.querySelectorAll('button').forEach(b=>{
@@ -797,7 +828,7 @@ function closePeer(notify){
   try{if(notify&&conn&&conn.open)conn.send({t:'bye'})}catch(e){}
   const p=peer;peer=null;conn=null;call=null;remote=null;try{p&&p.destroy()}catch(e){}
 }
-function endLive(){netHide();closePeer(true);stopCam();liveRunning=false;if(location.hash)location.hash='';else toPrinter(step3)} // host: one step back to Pick a template, gliding back into the printer
+function endLive(){netHide();liveCapOpen=false;reactBar(false);closePeer(true);stopCam();liveRunning=false;if(location.hash)location.hash='';else toPrinter(step3)} // host: one step back to Pick a template, gliding back into the printer
 
 // person A: opens a room and shares the link
 async function startLive(){
@@ -845,6 +876,12 @@ function onLiveData(d){
   if(!d)return;
   if(d.t==='ping'){try{conn.send({t:'pong',ts:d.ts})}catch(e){}return}
   if(d.t==='pong'){if(typeof d.ts==='number')netPong(d.ts);return}
+  if(d.t==='filter'){if(FILTERS[d.f]&&!liveRunning&&!$('net').classList.contains('on')){S.f=d.f;liveFilters();fitView(false)}return}
+  if(d.t==='next'){liveNext[d.i]=!!d.ok;liveCb&&liveCb(d);return}
+  if(d.t==='retakeReq'){liveReq[d.i]=true;liveCb&&liveCb(d);return}
+  if(d.t==='again'){liveAgain();return}
+  if(d.t==='cap'){if(liveCapOpen)liveCap(d.c);return}
+  if(d.t==='react'){if(REACTS.includes(d.e))burst(d.e);return}
   if(d.t==='start')runLive();
   else if(d.t==='shot'&&typeof d.img==='string'&&d.img.startsWith('data:image/'))S.them[d.i]=d.img;
   else if(d.t==='bye')lost();
@@ -857,6 +894,8 @@ async function runLive(){
   for(let i=0;i<S.n;i++){
     if(!liveRunning)return;
     if(i>0){focus(liveStrip,i);await sleep(900);paintLive(i)}
+   while(true){
+    if(!liveRunning)return;
     const f=liveStrip.children[i],c=document.createElement('div');c.className='count';f.append(c);
     for(let n=5;n>0;n--){c.textContent=n;await sleep(1000)}
     c.remove();
@@ -867,16 +906,65 @@ async function runLive(){
     const got=await waitShot(i,8000);
     theirs.innerHTML='';if(got)theirs.append(img(S.them[i]));
     f.classList.remove('active');
-    await sleep(600);
+    if(await liveDecide(i,i===S.n-1))break;
+    S.me[i]=null;S.them[i]=null;paintLive(i); // either person asked for a retake: both shoot this photo again
+    panel('Live','Smile!','Retaking this photo. 5 seconds.');
+   }
+    await sleep(300);
   }
   liveRunning=false;finishLive();
 }
+// after each live photo: 3s to ask for a retake. Person A decides for both, so the strips never drift apart
+let liveNext={},liveReq={},liveCb=null;
+function liveDecide(i,last){return new Promise(res=>{
+  let left=3,done=false,t;
+  const end=v=>{if(done)return;done=true;clearInterval(t);liveCb=null;delete liveNext[i];delete liveReq[i];res(v)};
+  const lb=document.createElement('span');lb.className='autonext';
+  const label=txt=>lb.textContent=txt||((last?'Finishing in ':'Next photo in ')+left);
+  if(S.role==='A'){
+    const fin=v=>{try{conn&&conn.open&&conn.send({t:'next',i,ok:v})}catch(e){}end(v)};
+    buttons([['Retake',()=>fin(false)]]);$('actions').append(lb);label();
+    if(liveReq[i])return fin(false);
+    liveCb=d=>{if(d.t==='retakeReq'&&d.i===i)fin(false)};
+    t=setInterval(()=>{left--;if(left<=0)fin(true);else label()},1000);
+  }else{
+    const bs=buttons([['Retake',()=>{try{conn.send({t:'retakeReq',i})}catch(e){}bs[0].disabled=true;label('Asking for a retake…')}]]);$('actions').append(lb);label();
+    if(i in liveNext)return end(liveNext[i]);
+    liveCb=d=>{if(d.t==='next'&&d.i===i)end(d.ok)};
+    t=setInterval(()=>{left--;if(left>0)label();if(left<=-8)end(true)},1000); // no answer from A: carry on
+  }
+})}
+function liveAgain(){ // Retake all, started by either person
+  if(liveRunning)return;liveCapOpen=false;reactBar(false);S.me=[];S.them=[];liveNext={};liveReq={};
+  panel('Live','Again!','Both of you are back in the booth.');buttons([]);
+  liveStage();setTimeout(runLive,1400);
+}
+const REACTS=['❤️','😂','😍','😭','🔥','👏','🫶','😡','💀'];
+function burst(e){ // rises from its own button and drifts up the screen, like reactions on a livestream
+  const btn=[...document.querySelectorAll('#react button')].find(x=>x.textContent===e),r=btn&&btn.getBoundingClientRect();
+  const b=document.createElement('span');b.className='burst';b.textContent=e;
+  b.style.left=(r?r.left+r.width/2:innerWidth/2)+'px';b.style.bottom=(r?innerHeight-r.top:80)+'px';
+  const w=Math.random()*30+20,side=Math.random()<.5?-1:1;
+  b.style.setProperty('--w1',side*w+'px');b.style.setProperty('--w2',-side*w+'px');b.style.setProperty('--w3',side*w*.6+'px');
+  b.style.animationDuration=(2.4+Math.random()*.8)+'s';
+  document.body.append(b);setTimeout(()=>b.remove(),3400);
+}
+function reactBar(on){
+  let r=$('react');
+  if(!on){if(r)r.classList.remove('on');return}
+  if(!r){r=document.createElement('div');r.id='react';r.className='react';
+    REACTS.forEach(e=>{const b=document.createElement('button');b.textContent=e;b.setAttribute('aria-label','React '+e);b.onclick=()=>{burst(e);try{conn&&conn.open&&conn.send({t:'react',e})}catch(x){}};r.append(b)});document.body.append(r)}
+  requestAnimationFrame(()=>r.classList.add('on'));
+}
+function liveFilters(){options(FILTERS,S.f,k=>{S.f=k;fitView(false);try{conn&&conn.open&&conn.send({t:'filter',f:k})}catch(e){}})}
 function finishLive(){
   netHide();
-  stopCam();setTimeout(()=>closePeer(false),3000);
+  // camera and data link stay open: both people share the filter and can retake all
   panel('Done','Two halves, one strip','Pick a filter, then download your strip.');
-  options(FILTERS,S.f,k=>{S.f=k;fitView(false)});
-  buttons([['Download',download],['New live',()=>{if(location.hash)location.hash='';else step1()},'ghost']]);
+  liveCapOpen=true;liveFilters();reactBar(true);
+  const bs=buttons([['Retake all',()=>{try{conn&&conn.open&&conn.send({t:'again'})}catch(e){}liveAgain()},'ghost'],['dl',download,'icon'],['New live',()=>{liveCapOpen=false;reactBar(false);closePeer(true);stopCam();if(location.hash)location.hash='';else step1()}]]);
+  bs[1].setAttribute('aria-label','Download');bs[1].innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  $('actions').classList.add('share');
   fitView(false);printOut();
 }
 
