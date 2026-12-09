@@ -169,7 +169,8 @@ p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:2
   #center{width:100%;height:100%;margin:0}.stage{width:100%}:root{--stw:min(300px,78vw)}#left{height:auto}
   h1{font-size:26px;margin:4px 0 6px}.logo{justify-content:center}.star,.brand{font-size:24px}
   p.lead{font-size:12px;margin:0 auto 10px}.opts{justify-content:center;margin:0 auto 10px}.opt{padding:7px 12px}
-  .hint,.url{display:none}#actions{justify-content:center}#actions.share{justify-content:center}.pal{justify-content:center}.tools{justify-content:center;gap:14px}.hist{margin-left:0}.caption{font-size:16px;text-align:center}
+  .hint,.url{display:none}#actions{justify-content:center}#actions.share{justify-content:center}.pal{justify-content:center}.tools{justify-content:center;gap:14px}.hist{margin-left:0}.caption{font-size:16px;text-align:center;--dash:-11px}.tools{margin-top:22px}
+  body.editing .info{opacity:0;pointer-events:none} /* the palette row would sit on top of it */
   .printer{--sw:min(240px,calc((100dvh - 330px)/var(--k)))}
   .feed{padding-bottom:10px}
   #right{transition:opacity .4s ease}.wrap.shooting #right{opacity:0;pointer-events:none}
@@ -185,6 +186,7 @@ p.lead{font-size:14px;color:#444;max-width:320px;line-height:1.5;margin-bottom:2
 /* save sheet (iOS) */
 .sheet{position:fixed;inset:0;z-index:50;background:rgba(244,239,228,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;opacity:0;transition:opacity .3s ease}
 .sheet.on{opacity:1}.sheet img{max-width:88vw;max-height:62dvh;box-shadow:0 10px 30px rgba(0,0,0,.18);-webkit-touch-callout:default}
+.sheet.ask{gap:10px}.sheet.ask h2{font-weight:900;font-size:30px;text-transform:uppercase;letter-spacing:-.5px;text-align:center;margin:0}.sheet.ask p{max-width:320px;font-size:14px}.sheet.ask .ghost{margin-left:0}
 .sheet p{font-size:13px;color:var(--muted);text-align:center;margin:0}.sheetbtns{display:flex;gap:10px}
 /* info button, bottom left: opens the About page */
 .info{position:fixed;left:var(--side);bottom:28px;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--ink);color:var(--ink);display:flex;align-items:center;justify-content:center;font:600 15px Georgia,serif;font-style:italic;text-decoration:none;z-index:6}
@@ -749,8 +751,8 @@ cap.addEventListener('input',()=>{if(liveCapOpen&&conn&&conn.open)try{conn.send(
 function capOffset(){const sel=getSelection();if(!sel.rangeCount||!cap.contains(sel.anchorNode))return null;const r=sel.getRangeAt(0).cloneRange();r.selectNodeContents(cap);r.setEnd(sel.anchorNode,sel.anchorOffset);return r.toString().length}
 function capRestore(off){if(off==null)return;const w=document.createTreeWalker(cap,NodeFilter.SHOW_TEXT);let n,left=off;while(n=w.nextNode()){if(left<=n.data.length){const r=document.createRange();r.setStart(n,left);r.collapse(true);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);return}left-=n.data.length}}
 function liveCap(c){if(!Array.isArray(c))return;const off=document.activeElement===cap?capOffset():null;setCaption(c.filter(x=>Array.isArray(x)&&typeof x[0]==='string').map(x=>[x[0].slice(0,200),typeof x[1]==='string'?x[1]:null]));capRestore(off)}
-cap.addEventListener('focus',()=>{if(cap.isContentEditable){pal.classList.add('on');hist.classList.add('on');$('hint').classList.add('off')}});
-cap.addEventListener('blur',()=>{pal.classList.remove('on');hist.classList.remove('on');$('hint').classList.remove('off')});
+cap.addEventListener('focus',()=>{if(cap.isContentEditable){document.body.classList.add('editing');pal.classList.add('on');hist.classList.add('on');$('hint').classList.add('off')}});
+cap.addEventListener('blur',()=>{document.body.classList.remove('editing');pal.classList.remove('on');hist.classList.remove('on');$('hint').classList.remove('off')});
 hist.querySelectorAll('button').forEach(b=>{
   b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('mousedown',e=>e.preventDefault());
   b.addEventListener('click',()=>{cap.focus();
@@ -890,7 +892,7 @@ function closePeer(notify){
   try{if(notify&&conn&&conn.open)conn.send({t:'bye'})}catch(e){}
   const p=peer;peer=null;conn=null;call=null;remote=null;try{p&&p.destroy()}catch(e){}
 }
-function endLive(){clearTimeout(dropT);dropT=null;clearTimeout(retryT);reconnecting=false;liveHost=null;netHide();liveCapOpen=false;reactBar(false);closePeer(true);stopCam();liveRunning=false;if(location.hash)location.hash='';else toPrinter(step3)} // host: one step back to Pick a template, gliding back into the printer
+function endLive(){closeAsk();hiddenAt=0;camWasOn=false;clearTimeout(dropT);dropT=null;clearTimeout(retryT);reconnecting=false;liveHost=null;netHide();liveCapOpen=false;reactBar(false);closePeer(true);stopCam();liveRunning=false;if(location.hash)location.hash='';else toPrinter(step3)} // host: one step back to Pick a template, gliding back into the printer
 
 // person A: opens a room and shares the link
 async function startLive(){
@@ -949,7 +951,7 @@ function dropped(){
   if(!peer)return;
   if(conn&&conn.open){if(S.role==='B'&&(!call||!call.open))setTimeout(()=>{if(peer&&(!call||!call.open))guestCall()},1500);return} // only the video dropped (or an old link closed)
   netSet('bad','reconnecting');
-  if(!dropT)dropT=setTimeout(()=>{dropT=null;if(!conn||!conn.open){reconnecting=false;lost()}},120000);
+  if(!dropT)dropT=setTimeout(()=>{dropT=null;if(conn&&conn.open)return;if(!document.hidden)awayPrompt()},120000);
   reconnecting=true;
   if(S.role==='B'){clearTimeout(retryT);retryT=setTimeout(function again(){
     if(!peer||(conn&&conn.open))return;
@@ -958,24 +960,51 @@ function dropped(){
   },1500)}
 }
 let reconnecting=false;
-function rejoined(){clearTimeout(dropT);dropT=null;clearTimeout(retryT);reconnecting=false;netSet('','waiting')}
+function rejoined(){clearTimeout(dropT);dropT=null;clearTimeout(retryT);reconnecting=false;netSet('','waiting');closeAsk()}
 function repointVideos(){ // after a reconnect: point the existing video tiles at the new streams
   const vs=document.querySelectorAll('.strip video');if(!vs.length)return false;
   vs.forEach(v=>{const src=v.dataset.who==='them'?remote:stream;if(src&&v.srcObject!==src){v.srcObject=src;v.play().catch(()=>{})}});
   if(remote&&!document.querySelector('.strip video[data-who="them"]'))return false;
   return true;
 }
-document.addEventListener('visibilitychange',async()=>{
-  if(document.hidden||!peer)return;
+// small prompt over the page (Are you there? / Your person is away)
+let askEl=null;
+function closeAsk(){if(askEl){const a=askEl;askEl=null;a.classList.remove('on');setTimeout(()=>a.remove(),300)}}
+function ask(title,text,btns){
+  closeAsk();const o=document.createElement('div');o.className='sheet ask';
+  o.innerHTML='<h2></h2><p></p><div class="sheetbtns"></div>';o.querySelector('h2').textContent=title;o.querySelector('p').textContent=text;
+  btns.forEach(([label,fn,cls])=>{const b=document.createElement('button');b.className=cls||'btn';b.textContent=label;b.onclick=()=>{closeAsk();fn()};o.querySelector('.sheetbtns').append(b)});
+  document.body.append(o);askEl=o;requestAnimationFrame(()=>o.classList.add('on'));
+}
+function awayPrompt(){ // on the phone that stayed: the other person has been gone 2 minutes
+  ask('Your person is away','They left the booth more than 2 minutes ago. Keep waiting for them, or leave.',
+    [['Keep waiting',()=>{if(!conn||!conn.open){dropT=null;dropped()}}],['Leave',endLive,'ghost']]);
+}
+// leaving the browser turns the camera off; coming back turns it on again.
+// back after more than 2 minutes: "Are you there?" first
+let hiddenAt=0;
+async function camBack(){
+  try{await startCam();const st=sendStream(),nt=st.getVideoTracks()[0];
+    call&&call.peerConnection&&call.peerConnection.getSenders().forEach(sd=>{if(sd.track&&sd.track.kind==='video')sd.replaceTrack(nt).catch(()=>{})});
+    repointVideos()}catch(e){}
+}
+async function resumeLive(){
+  if(!peer)return;
   try{if(peer.disconnected)peer.reconnect()}catch(e){}
-  // iOS may stop the camera while the app is in the background
-  const t=stream&&stream.getVideoTracks()[0];
-  if(stream&&(!t||t.readyState==='ended')){
-    try{await startCam();const st=sendStream(),nt=st.getVideoTracks()[0];
-      call&&call.peerConnection&&call.peerConnection.getSenders().forEach(sd=>{if(sd.track&&sd.track.kind==='video')sd.replaceTrack(nt)});
-      repointVideos()}catch(e){}
+  if(camWasOn)await camBack();
+  if(!conn||!conn.open)dropped();
+}
+let camWasOn=false;
+document.addEventListener('visibilitychange',()=>{
+  if(!peer)return;
+  if(document.hidden){
+    hiddenAt=Date.now();camWasOn=!!stream;
+    try{sendSt&&sendSt.getTracks().forEach(t=>t.stop());stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
+    return;
   }
-  if(S.role==='B'&&(!conn||!conn.open))dropped();
+  if(hiddenAt&&Date.now()-hiddenAt>120000){
+    ask('Are you there?','You were away for more than 2 minutes. Jump back into the booth, or leave.',[['Yes, I\'m here',resumeLive],['Leave',endLive,'ghost']]);
+  }else resumeLive();
 });
 let joinT=null;
 function joined(){
